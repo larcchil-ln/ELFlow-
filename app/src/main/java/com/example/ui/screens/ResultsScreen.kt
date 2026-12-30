@@ -295,46 +295,19 @@ private fun StatCell(label: String, value: String, color: Color) {
     }
 }
 
-private fun renderScorecardBitmap(result: GameResult): Bitmap {
+private fun renderScorecardBitmap(context: Context, result: GameResult): Bitmap {
     val w = 900
     val h = 1200
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
 
-    // Exact tema.css sky radial gradient: circle at 50% 30%, #2B2F86 -> #0B1026
-    val bgPaint = Paint().apply {
-        shader = android.graphics.RadialGradient(
-            w * 0.5f, h * 0.30f, maxOf(w, h) * 0.72f,
-            intArrayOf(0xFF2B2F86.toInt(), 0xFF0B1026.toInt(), 0xFF0B1026.toInt()),
-            floatArrayOf(0f, 0.70f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-    }
-    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
-
-    // Stylized lit skyline along bottom matching kota-*.svg fills
-    val bPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val wPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val lightFrac = (result.cityLightPct / 100f).coerceIn(0.05f, 1f)
-    val heights = intArrayOf(210, 320, 260, 380, 290, 340, 240, 360, 270)
-    val bw = w / heights.size
-    heights.forEachIndexed { i, bh ->
-        bPaint.color = if (i % 3 == 0) 0xFF232866.toInt() else if (i % 3 == 1) 0xFF181C4C.toInt() else 0xFF0B0E2A.toInt()
-        val left = i * bw + 4f
-        val top = h - bh.toFloat()
-        c.drawRect(left, top, left + bw - 8f, h.toFloat(), bPaint)
-        for (r in 0 until (bh / 34)) {
-            for (col in 0 until 3) {
-                val threshold = ((i * 19 + r * 7 + col * 11) % 100) / 100f
-                if (lightFrac >= threshold) {
-                    wPaint.color = 0xFFFFC83D.toInt()
-                    val wx = left + 16f + col * 24f
-                    val wy = top + 20f + r * 30f
-                    c.drawRoundRect(RectF(wx, wy, wx + 12f, wy + 18f), 3f, 3f, wPaint)
-                }
-            }
-        }
-    }
+    // Latar foto panggung, dipotong memenuhi kartu lalu digelapkan agar teks terbaca
+    val stage = android.graphics.BitmapFactory.decodeResource(context.resources, com.example.R.drawable.countdown_stage)
+    val k = maxOf(w.toFloat() / stage.width, h.toFloat() / stage.height)
+    val dw = stage.width * k
+    val dh = stage.height * k
+    c.drawBitmap(stage, null, android.graphics.RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
+    c.drawColor(0x8C070318.toInt())
 
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -378,7 +351,7 @@ private fun renderScorecardBitmap(result: GameResult): Bitmap {
 
     textPaint.color = 0xFFFFF6E0.toInt()
     textPaint.textSize = 28f
-    c.drawText("KARTU SKOR KOTA MALAM", w / 2f, 212f, textPaint)
+    c.drawText("KARTU SKOR PANGGUNG", w / 2f, 212f, textPaint)
 
     // Grade Circle
     val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -406,7 +379,7 @@ private fun renderScorecardBitmap(result: GameResult): Bitmap {
 
     textPaint.color = 0xFF35E0C8.toInt()
     textPaint.textSize = 36f
-    c.drawText("${result.difficulty.label}  ·  Kota Terang ${result.cityLightPct}%", w / 2f, 745f, textPaint)
+    c.drawText("${result.difficulty.label}  ·  Panggung Menyala ${result.cityLightPct}%", w / 2f, 745f, textPaint)
 
     textPaint.color = 0xFFFFF6E0.toInt()
     textPaint.textSize = 34f
@@ -419,7 +392,7 @@ private fun renderScorecardBitmap(result: GameResult): Bitmap {
 
 private fun saveScorecardToGallery(context: Context, result: GameResult): Boolean {
     return runCatching {
-        val bmp = renderScorecardBitmap(result)
+        val bmp = renderScorecardBitmap(context, result)
         val fileName = "ELFlow_${System.currentTimeMillis()}.png"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
@@ -446,7 +419,7 @@ private fun saveScorecardToGallery(context: Context, result: GameResult): Boolea
 
 private fun shareScorecard(context: Context, result: GameResult) {
     runCatching {
-        val bmp = renderScorecardBitmap(result)
+        val bmp = renderScorecardBitmap(context, result)
         val dir = File(context.cacheDir, "scorecards").apply { mkdirs() }
         val file = File(dir, "elflow_score.png")
         FileOutputStream(file).use { out ->
@@ -457,7 +430,7 @@ private fun shareScorecard(context: Context, result: GameResult) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, "Skorku di ELFlow: ${result.score} (${result.grade}) · Kota terang ${result.cityLightPct}%!")
+            putExtra(Intent.EXTRA_TEXT, "Skorku di ELFlow: ${result.score} (${result.grade}) · Panggung menyala ${result.cityLightPct}%!")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, "Bagikan Kartu Skor ELFlow"))

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import com.example.ui.theme.MetalManiaFontFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -37,14 +39,21 @@ fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier
     ) {
         val color = if (primary) DeepAbyss else WarmWhite
         val titleStyle = if (primary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            if (big) androidx.compose.foundation.Canvas(Modifier.padding(end = 8.dp).size(24.dp, 28.dp)) {
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height); close()
+                }, color)
+            }
         Text(
-            text,
+            if (big) text.filter { it.isLetterOrDigit() || it == ' ' }.trim() else text,
             color = color,
             maxLines = 1,
             // Font sama dengan judul "PENGATURAN"
             style = if (big) titleStyle.copy(fontFamily = MetalManiaFontFamily, fontWeight = FontWeight.Normal,
                 fontSize = 48.sp, lineHeight = 54.sp, letterSpacing = 2.sp) else titleStyle,
         )
+        }
         if (subtitle.isNotEmpty()) Text(
             subtitle,
             color = color,

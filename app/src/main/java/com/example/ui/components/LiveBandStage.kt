@@ -20,17 +20,35 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
 
-private const val COLS = 40
-private const val ROWS = 80
+private const val COLS = 54
+private const val ROWS = 116
 
-/** Area satu pemain di stage_bg (piksel gambar): pusat, radius, fase goyang. */
-private class Player(val x: Float, val y: Float, val rx: Float, val ry: Float, val phase: Float)
+/**
+ * Bagian tubuh yang digerakkan di stage_bg (piksel gambar). Gerakannya kecil dan lokal:
+ * [dx]/[dy] jarak geser, [rate] siklus per ketukan, [phase] supaya tiap orang tidak seragam.
+ */
+private class Part(
+    val x: Float, val y: Float, val r: Float,
+    val dx: Float, val dy: Float, val rate: Float, val phase: Float,
+)
 
-private val Band = listOf(
-    Player(165f, 470f, 150f, 180f, 0.5f),
-    Player(640f, 420f, 210f, 270f, 0f),
-    Player(970f, 470f, 130f, 180f, 1.5f),
-    Player(410f, 270f, 100f, 120f, 1f), // drummer
+private val Parts = listOf(
+    // gitaris tengah: badan berayun, kepala mengangguk, tangan menggenjreng
+    Part(625f, 400f, 230f, 6f, 0f, 0.25f, 0f),
+    Part(618f, 250f, 80f, 2f, 7f, 0.5f, 0f),
+    Part(570f, 490f, 55f, 2f, 7f, 1f, 0f),
+    // gitaris kiri
+    Part(160f, 470f, 160f, 5f, 0f, 0.25f, 0.35f),
+    Part(133f, 362f, 62f, 2f, 6f, 0.5f, 0.2f),
+    Part(113f, 482f, 45f, 2f, 6f, 1f, 0.3f),
+    // gitaris kanan
+    Part(970f, 470f, 140f, 5f, 0f, 0.25f, 0.6f),
+    Part(950f, 362f, 62f, 2f, 6f, 0.5f, 0.55f),
+    Part(943f, 460f, 45f, 2f, 6f, 1f, 0.6f),
+    // drummer: kepala dan dua tangan bergantian
+    Part(404f, 250f, 55f, 2f, 5f, 0.5f, 0f),
+    Part(362f, 226f, 48f, 0f, 9f, 0.5f, 0f),
+    Part(452f, 226f, 48f, 0f, 9f, 0.5f, 0.5f),
 )
 
 private val StageLamps = listOf(
@@ -38,9 +56,9 @@ private val StageLamps = listOf(
     Offset(834f, 30f), Offset(998f, 27f), Offset(23f, 113f), Offset(23f, 155f),
 )
 
-/** Panggung game: pemain band dan penonton bergoyang ikut tempo, lampu berkedip dan menyapu. */
+/** Panggung game: gerakan halus per pemain, penonton melambai pelan, sorot lampu lembut. */
 @Composable
-fun LiveBandStage(songTimeMs: Long, bpm: Int, beatOffsetMs: Long, bass: Float, reduceFlashes: Boolean) {
+fun LiveBandStage(songTimeMs: Long, bpm: Int, beatOffsetMs: Long, reduceFlashes: Boolean) {
     val image = ImageBitmap.imageResource(R.drawable.stage_bg)
     val bitmap = remember(image) { image.asAndroidBitmap() }
     val verts = remember { FloatArray((COLS + 1) * (ROWS + 1) * 2) }
@@ -48,11 +66,12 @@ fun LiveBandStage(songTimeMs: Long, bpm: Int, beatOffsetMs: Long, bass: Float, r
 
     Canvas(Modifier.fillMaxSize()) {
         val t = songTimeMs / 1000f
-        val beat = (songTimeMs - beatOffsetMs).coerceAtLeast(0L) * bpm.coerceAtLeast(60) / 60_000f
-        val k = 1f - beat % 1f
-        val kick = k * k * k
+        val beat = (songTimeMs - beatOffsetMs) * bpm.coerceIn(60, 200) / 60_000f
+        val tau = 2f * PI.toFloat()
         val s = max(size.width / bitmap.width, size.height / bitmap.height)
         val left = (size.width - bitmap.width * s) / 2f
+        val moveX = FloatArray(Parts.size) { Parts[it].dx * sin((beat * Parts[it].rate + Parts[it].phase) * tau) }
+        val moveY = FloatArray(Parts.size) { Parts[it].dy * sin((beat * Parts[it].rate + Parts[it].phase) * tau) }
 
         for (j in 0..ROWS) {
             val y = j * bitmap.height / ROWS.toFloat()
@@ -60,22 +79,24 @@ fun LiveBandStage(songTimeMs: Long, bpm: Int, beatOffsetMs: Long, bass: Float, r
                 val x = i * bitmap.width / COLS.toFloat()
                 var dx = 0f
                 var dy = 0f
-                for (p in Band) {
-                    val ex = (x - p.x) / p.rx
-                    val ey = (y - p.y) / p.ry
+                for (n in Parts.indices) {
+                    val p = Parts[n]
+                    val ex = (x - p.x) / p.r
+                    val ey = (y - p.y) / p.r
                     val d = ex * ex + ey * ey
-                    if (d < 1.6f) {
-                        val wgt = ((1.6f - d) / 1.2f).coerceAtMost(1f)
-                        // Badan atas berayun lebih jauh daripada kaki
-                        val upper = ((p.y + p.ry - y) / (2f * p.ry)).coerceIn(0f, 1f)
-                        dx += wgt * upper * 16f * sin((beat * 0.5f + p.phase) * PI.toFloat())
-                        dy += wgt * upper * 18f * kick
+                    if (d < 1f) {
+                        val wgt = (1f - d) * (1f - d) * (3f - 2f * (1f - d))
+                        val soft = wgt.coerceAtMost(1f)
+                        dx += moveX[n] * soft
+                        dy += moveY[n] * soft
                     }
                 }
-                val crowd = ((y - 690f) / 120f).coerceIn(0f, 1f)
+                // Penonton: ayunan pelan yang tidak serempak, tanpa lompat-lompat
+                val crowd = ((y - 700f) / 200f).coerceIn(0f, 1f)
                 if (crowd > 0f) {
-                    dy -= crowd * (kick * 22f + 9f * sin(t * 6f + x * 0.025f + y * 0.012f))
-                    dx += crowd * 8f * sin(t * 3f + x * 0.014f + y * 0.02f)
+                    val group = sin(x * 0.011f + y * 0.007f) * 2f
+                    dx += crowd * 7f * sin(t * 1.7f + group)
+                    dy += crowd * 3f * sin(t * 2.3f + group * 1.6f)
                 }
                 if (i == 0 || i == COLS) dx = 0f
                 if (j == 0 || j == ROWS) dy = 0f
@@ -86,12 +107,12 @@ fun LiveBandStage(songTimeMs: Long, bpm: Int, beatOffsetMs: Long, bass: Float, r
         }
         drawIntoCanvas { it.nativeCanvas.drawBitmapMesh(bitmap, COLS, ROWS, verts, 0, null, 0, paint) }
 
-        val step = beat.toInt()
         StageLamps.forEachIndexed { n, lamp ->
             val color = if (n % 2 == 0) Color(0xFFFF3D8B) else Color(0xFF47C8FF)
-            val level = if (reduceFlashes) 0.3f else if ((step + n) % 3 == 0) 0.4f + 0.6f * kick else 0.12f
+            // Lampu bernapas pelan, tidak berkedip
+            val level = if (reduceFlashes) 0.2f else 0.28f + 0.18f * sin(t * 1.8f + n * 1.3f)
             val c = Offset(left + lamp.x * s, lamp.y * s)
-            val r = (50f + 45f * level + 25f * bass) * s
+            val r = 80f * s
             drawCircle(Brush.radialGradient(listOf(color.copy(alpha = level), Color.Transparent), c, r), r, c, blendMode = BlendMode.Plus)
         }
 
@@ -99,14 +120,14 @@ fun LiveBandStage(songTimeMs: Long, bpm: Int, beatOffsetMs: Long, bass: Float, r
         val beam = androidx.compose.ui.graphics.Path()
         listOf(260f, 555f, 834f).forEachIndexed { n, x ->
             val from = Offset(left + x * s, 30f * s)
-            val ex = from.x + sin(t * (if (reduceFlashes) 0.4f else 1.3f) + n * 2.1f) * 220f * s
+            val ex = from.x + sin(t * (if (reduceFlashes) 0.25f else 0.6f) + n * 2.1f) * 220f * s
             beam.reset()
             beam.moveTo(from.x, from.y)
             beam.lineTo(ex - 80f * s, 680f * s)
             beam.lineTo(ex + 80f * s, 680f * s)
             beam.close()
             val color = if (n == 1) Color(0xFFD63DFF) else Color(0xFF47C8FF)
-            drawPath(beam, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f + 0.15f * bass), Color.Transparent), from.y, 680f * s), blendMode = BlendMode.Plus)
+            drawPath(beam, Brush.verticalGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent), from.y, 680f * s), blendMode = BlendMode.Plus)
         }
     }
 }

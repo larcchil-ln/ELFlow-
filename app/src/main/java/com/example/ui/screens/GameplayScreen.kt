@@ -303,16 +303,10 @@ fun GameplayScreen(
             songTimeMs = hud.songTimeMs,
             bpm = hud.bpm,
             beatOffsetMs = hud.beatOffsetMs,
-            bass = hud.bassPulse,
             reduceFlashes = hud.reduceFlashes,
         )
-        // Lampu panggung berdenyut mengikuti bass
-        if (!hud.reduceFlashes) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xFF6A5CFF).copy(alpha = (hud.bassPulse * 0.22f + fever * 0.03f).coerceIn(0f, 0.35f)), 0.5f to Color.Transparent)))
-        }
-
         if (fever > 0) {
-            val glow = if (hud.reduceFlashes) 0.14f else 0.14f + fever * 0.05f + hud.bassPulse * 0.08f
+            val glow = if (hud.reduceFlashes) 0.14f else 0.14f + fever * 0.05f
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(feverColor.copy(alpha = glow), Color.Transparent, feverColor.copy(alpha = glow)))))
             Text(
                 text = "FEVER $fever",

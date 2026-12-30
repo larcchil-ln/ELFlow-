@@ -1,0 +1,402 @@
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+index f6f62d4..0df8478 100644
+--- a/app/proguard-rules.pro
++++ b/app/proguard-rules.pro
+@@ -9,3 +9,10 @@
+ # Keep Media3 ExoPlayer extractors and codecs
+ -keep class androidx.media3.** { *; }
+ -dontwarn androidx.media3.**
++
++# MediaPipe memakai Flogger yang membaca nama kelas saat runtime
++-dontobfuscate
++-keep class com.google.common.flogger.** { *; }
++-dontwarn javax.annotation.processing.**
++-dontwarn javax.lang.model.**
++-dontwarn com.google.auto.value.**
+diff --git a/app/src/main/java/com/example/MainActivity.kt b/app/src/main/java/com/example/MainActivity.kt
+index d79aaed..241b0b4 100644
+--- a/app/src/main/java/com/example/MainActivity.kt
++++ b/app/src/main/java/com/example/MainActivity.kt
+@@ -1,5 +1,6 @@
+ package com.example
+ 
++import androidx.compose.runtime.collectAsState
+ import android.Manifest
+ import android.content.pm.PackageManager
+ import android.os.Bundle
+@@ -242,6 +243,8 @@ private fun ELFlowApp(viewModel: MainViewModel) {
+                         reduceFlashes = reduceFlashes,
+                         rhythmTestMode = rhythmTestMode,
+                         records = records,
++                        history = viewModel.history.collectAsState().value,
++                        onPlayHistory = { viewModel.analyzeLocalAudio(android.net.Uri.parse(it)) },
+                         errorMessage = songError,
+                         onSelectControlMode = { mode ->
+                             viewModel.setControlMode(mode)
+@@ -284,6 +287,9 @@ private fun ELFlowApp(viewModel: MainViewModel) {
+                         onResume = viewModel::resumeGame,
+                         onRestart = viewModel::replayCurrentSong,
+                         onExitHome = viewModel::goTitle,
++                        volume = viewModel.volume.collectAsState().value,
++                        onVolume = viewModel::setVolume,
++                        onChooseSong = viewModel::openSongSelect,
+                     )
+ 
+                     AppScreen.RESULTS -> {
+diff --git a/app/src/main/java/com/example/MainViewModel.kt b/app/src/main/java/com/example/MainViewModel.kt
+index e90ee17..835a14d 100644
+--- a/app/src/main/java/com/example/MainViewModel.kt
++++ b/app/src/main/java/com/example/MainViewModel.kt
+@@ -209,7 +209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+         _soundEnabled.value = next
+         storage.soundEnabled = next
+         sfx.enabled = next
+-        audioEngine.volume = if (next) 1f else 0f
++        audioEngine.volume = if (next) storage.musicVolume else 0f
+         updateMenuAmbienceFor(_screen.value)
+     }
+ 
+@@ -319,7 +319,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+         _songError.value = null
+     }
+ 
++    private val _history = MutableStateFlow(storage.loadHistory())
++    val history = _history.asStateFlow()
++
++    private val _volume = MutableStateFlow(storage.musicVolume)
++    val volume = _volume.asStateFlow()
++
++    fun setVolume(value: Float) {
++        storage.musicVolume = value
++        _volume.value = value
++        audioEngine.volume = if (_soundEnabled.value) value else 0f
++    }
++
+     fun analyzeLocalAudio(uri: Uri) {
++        runCatching {
++            getApplication<Application>().contentResolver.takePersistableUriPermission(
++                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
++            )
++        }
+         _songError.value = null
+         _analyzeProgress.value = 0.04f
+         _analyzeStatus.value = "Membuka file audio lokal…"
+@@ -342,6 +359,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+             )
+             result.onSuccess { analyzed ->
+                 currentAnalyzed = analyzed
++                storage.addHistory(analyzed.chart.title, uri.toString())
++                _history.value = storage.loadHistory()
+                 if (analyzed.chart.longSongWarning) {
+                     _songError.value = "Lagu lebih dari 10 menit — dianalisis bagian 11 menit pertama agar hemat memori."
+                 }
+@@ -376,7 +395,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+         val analyzed = currentAnalyzed ?: return
+         _currentSongTitle.value = analyzed.chart.title
+         audioEngine.loadUri(analyzed.playbackUri, analyzed.chart.durationMs)
+-        audioEngine.volume = if (_soundEnabled.value) 1f else 0f
++        audioEngine.volume = if (_soundEnabled.value) storage.musicVolume else 0f
+ 
+         resetGameplayMetrics(analyzed.chart)
+         _screen.value = AppScreen.COUNTDOWN
+@@ -444,7 +463,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+         val analyzed = currentAnalyzed ?: return
+         sfx.stopMenuAmbience()
+         _screen.value = AppScreen.PLAYING
+-        lastFaceSeenMs = System.currentTimeMillis()
++        lastFaceSeenMs = System.currentTimeMillis() + 3000L // beri waktu kamera menyala
+         audioEngine.playFromStart()
+         startGameLoop(analyzed.chart)
+     }
+@@ -479,7 +498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+                 }
+ 
+                 // Auto-pause when face disappears ONLY in pure KEDIP mode
+-                if (_controlMode.value == ControlMode.KEDIP) {
++                if (_controlMode.value == ControlMode.KEDIP && _modelReady.value) {
+                     if (frame.faceDetected) {
+                         lastFaceSeenMs = nowWall
+                         if (currentHud.faceLostPaused && currentHud.resumeCountdown == 0) {
+@@ -799,7 +818,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+         if (note.type == NoteType.HOLD && note.endTimeMs > note.timeMs + 220L) {
+             mutableNotes[bestIdx] = note.copy(hitState = HitState.HOLDING)
+             lastHoldTickWallMs = nowWall
+-            sfx.playHit(judgement == Judgement.PERFECT)
+         } else {
+             mutableNotes[bestIdx] = note.copy(
+                 hitState = if (judgement == Judgement.PERFECT) HitState.PERFECT else HitState.GOOD,
+@@ -822,7 +840,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+                 screenShake = if (_reduceFlashes.value) 0f else {
+                     if (type == NoteType.BOTH || type == NoteType.FIREFLY) 0.52f else 0.22f
+                 }
+-                sfx.playHit(perfect = true)
+             }
+             Judgement.GOOD -> {
+                 goodCount++
+@@ -830,7 +847,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
+                 maxCombo = maxOf(maxCombo, combo)
+                 score += (judgement.points * diffMult * overdriveMult).roundToInt()
+                 overdriveMeter = (overdriveMeter + 0.045f).coerceAtMost(1f)
+-                sfx.playHit(perfect = false)
+             }
+             Judgement.MISS -> {
+                 missCount++
+diff --git a/app/src/main/java/com/example/audio/AudioChartAnalyzer.kt b/app/src/main/java/com/example/audio/AudioChartAnalyzer.kt
+index d6485c8..6c33f25 100644
+--- a/app/src/main/java/com/example/audio/AudioChartAnalyzer.kt
++++ b/app/src/main/java/com/example/audio/AudioChartAnalyzer.kt
+@@ -561,6 +561,16 @@ object AudioChartAnalyzer {
+             merged[q] = Triple(prev.first, prev.second + midFlux[fIdx], fIdx)
+         }
+ 
++        // Isi bagian kosong (mis. intro gitar pelan) dengan onset yang lebih lemah
++        val strongTimes = merged.keys.toList()
++        pickOnsetPeaks(midFlux, thresholdMult = 1.10f, minGapFrames = minPeakFrames).forEach { fIdx ->
++            val q = quantize(fIdx)
++            val audible = frameEnergy[fIdx] > avgSongEnergy * 0.12f
++            if (audible && strongTimes.none { abs(it - q) < beatMs * 2 }) {
++                merged[q] = Triple(0f, midFlux[fIdx], fIdx)
++            }
++        }
++
+         val candidates = merged.keys.sorted().map { tMs ->
+             val (bs, ms, fIdx) = merged[tMs]!!
+             Candidate(
+@@ -572,8 +582,6 @@ object AudioChartAnalyzer {
+             )
+         }
+ 
+-        val maxBass = candidates.maxOfOrNull { it.bassStrength }?.coerceAtLeast(0.01f) ?: 1f
+-        val maxMid = candidates.maxOfOrNull { it.midStrength }?.coerceAtLeast(0.01f) ?: 1f
+         val minGapMs = if (isBlinkMode) difficulty.minGapBlinkMs else difficulty.minGapTouchMs
+ 
+         val notes = mutableListOf<ChartNote>()
+@@ -583,15 +591,16 @@ object AudioChartAnalyzer {
+         var countSinceFirefly = 0
+ 
+         for (cand in candidates) {
+-            if (cand.timeMs < 1100L || cand.timeMs > durationMs - 800L) continue
+-            val nb = cand.bassStrength / maxBass
+-            val nm = cand.midStrength / maxMid
++            if (cand.timeMs < 600L || cand.timeMs > durationMs - 800L) continue
++            val near = candidates.filter { abs(it.timeMs - cand.timeMs) <= 4000L }
++            val nb = cand.bassStrength / near.maxOf { it.bassStrength }.coerceAtLeast(0.01f)
++            val nm = cand.midStrength / near.maxOf { it.midStrength }.coerceAtLeast(0.01f)
+             val strength = (nb + nm) * 0.5f
+ 
+             // Quiet sections stay sparse, chorus/loud sections get denser!
+             val sectionMinStrength = when {
+-                cand.sectionLoudness < 0.30f -> 0.42f
+-                cand.sectionLoudness < 0.58f -> 0.25f
++                cand.sectionLoudness < 0.30f -> 0.15f
++                cand.sectionLoudness < 0.58f -> 0.18f
+                 else -> 0.12f
+             }
+             if (strength < sectionMinStrength && difficulty != Difficulty.GILA) continue
+@@ -602,9 +611,11 @@ object AudioChartAnalyzer {
+             // In Gila mode allow tapping another lane while holding a long note!
+             val freeLanes = (0..2).filter { cand.timeMs >= lastHoldEndByLane[it] - 40L }
+             if (freeLanes.isEmpty()) continue
++            val holding = freeLanes.size < 3
++            if (holding && difficulty != Difficulty.GILA) continue
+ 
+             countSinceFirefly++
+-            val canHold = cand.holdDurationMs >= 420L &&
++            val canHold = !holding && cand.holdDurationMs >= 420L &&
+                 (difficulty != Difficulty.SANTAI || noteId % 5 == 0)
+ 
+             val lane: Int
+@@ -618,7 +629,7 @@ object AudioChartAnalyzer {
+                     endMs = cand.timeMs
+                     countSinceFirefly = 0
+                 }
+-                difficulty.allowDoubles && nb > 0.52f && nm > 0.50f && cand.sectionLoudness > 0.45f -> {
++                !holding && noteId % 8 == 0 && difficulty.allowDoubles && nb > 0.52f && nm > 0.50f && cand.sectionLoudness > 0.45f -> {
+                     // Double / Chord note on strong chorus accents (never in Santai!)
+                     if (difficulty == Difficulty.GILA && !isBlinkMode && freeLanes.contains(0) && freeLanes.contains(2)) {
+                         notes.add(ChartNote(noteId++, cand.timeMs, cand.timeMs, NoteType.LEFT, 0))
+@@ -628,14 +639,14 @@ object AudioChartAnalyzer {
+                     } else {
+                         type = NoteType.BOTH
+                         lane = 1
+-                        endMs = if (canHold) (cand.timeMs + cand.holdDurationMs).coerceAtMost(durationMs - 400L) else cand.timeMs
++                        endMs = cand.timeMs
+                     }
+                 }
+                 canHold -> {
+                     val preferredLane = if (nb >= nm) 0 else 2
+                     lane = if (preferredLane in freeLanes) preferredLane else freeLanes.first()
+                     type = NoteType.HOLD
+-                    endMs = (cand.timeMs + cand.holdDurationMs).coerceAtMost(durationMs - 400L)
++                    endMs = (cand.timeMs + cand.holdDurationMs.coerceAtMost(1800L)).coerceAtMost(durationMs - 400L)
+                     lastHoldEndByLane[lane] = endMs
+                 }
+                 else -> {
+diff --git a/app/src/main/java/com/example/data/LocalGameStorage.kt b/app/src/main/java/com/example/data/LocalGameStorage.kt
+index 01e0a17..c76fd2e 100644
+--- a/app/src/main/java/com/example/data/LocalGameStorage.kt
++++ b/app/src/main/java/com/example/data/LocalGameStorage.kt
+@@ -61,6 +61,24 @@ class LocalGameStorage(context: Context) {
+     val totalOffsetMs: Int
+         get() = latencyOffsetMs + manualOffsetMs
+ 
++    var musicVolume: Float
++        get() = prefs.getFloat("music_volume", 1f)
++        set(value) = prefs.edit().putFloat("music_volume", value.coerceIn(0f, 1f)).apply()
++
++    /** Riwayat lagu: judul ke URI, terbaru di depan. */
++    fun loadHistory(): List<Pair<String, String>> = runCatching {
++        val arr = JSONArray(prefs.getString("song_history", "[]"))
++        List(arr.length()) { arr.getJSONObject(it).let { o -> o.getString("t") to o.getString("u") } }
++    }.getOrElse { emptyList() }
++
++    fun addHistory(title: String, uri: String) {
++        val arr = JSONArray()
++        (listOf(title to uri) + loadHistory().filter { it.second != uri }).take(20).forEach {
++            arr.put(JSONObject().put("t", it.first).put("u", it.second))
++        }
++        prefs.edit().putString("song_history", arr.toString()).apply()
++    }
++
+     fun loadCalibration(): EyeCalibration {
+         val raw = prefs.getString(KEY_CALIBRATION, null) ?: return EyeCalibration()
+         return runCatching {
+diff --git a/app/src/main/java/com/example/ui/components/CameraPreviewCorner.kt b/app/src/main/java/com/example/ui/components/CameraPreviewCorner.kt
+index 0d91336..1c861c3 100644
+--- a/app/src/main/java/com/example/ui/components/CameraPreviewCorner.kt
++++ b/app/src/main/java/com/example/ui/components/CameraPreviewCorner.kt
+@@ -45,6 +45,7 @@ fun CameraTrackingView(
+     modifier: Modifier = Modifier,
+     cornerRadiusDp: Int = 18,
+     showLandmarks: Boolean = true,
++    showPreview: Boolean = true,
+ ) {
+     val context = LocalContext.current
+     val lifecycleOwner = LocalLifecycleOwner.current
+@@ -88,12 +89,11 @@ fun CameraTrackingView(
+                     }
+ 
+                 provider.unbindAll()
+-                provider.bindToLifecycle(
+-                    lifecycleOwner,
+-                    CameraSelector.DEFAULT_FRONT_CAMERA,
+-                    preview,
+-                    analysis,
+-                )
++                if (showPreview) {
++                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
++                } else {
++                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
++                }
+             }
+         }
+         cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
+@@ -104,6 +104,8 @@ fun CameraTrackingView(
+         }
+     }
+ 
++    if (!showPreview) return
++
+     val shape = RoundedCornerShape(cornerRadiusDp.dp)
+     val borderColor = when {
+         !eyeFrame.faceDetected -> Coral.copy(alpha = 0.85f)
+diff --git a/app/src/main/java/com/example/ui/screens/GameplayScreen.kt b/app/src/main/java/com/example/ui/screens/GameplayScreen.kt
+index 81e2171..85ec534 100644
+--- a/app/src/main/java/com/example/ui/screens/GameplayScreen.kt
++++ b/app/src/main/java/com/example/ui/screens/GameplayScreen.kt
+@@ -154,7 +154,11 @@ fun GameplayScreen(
+     onResume: () -> Unit,
+     onRestart: () -> Unit,
+     onExitHome: () -> Unit,
++    volume: Float = 1f,
++    onVolume: (Float) -> Unit = {},
++    onChooseSong: () -> Unit = {},
+ ) {
++    var showPauseSettings by remember(hud.paused) { androidx.compose.runtime.mutableStateOf(false) }
+     val haptic = LocalHapticFeedback.current
+     var timeSec by remember { mutableFloatStateOf(0f) }
+     val particles = remember { mutableStateListOf<SparkParticle>() }
+@@ -558,8 +562,7 @@ fun GameplayScreen(
+                         eyeEngine = eyeEngine,
+                         eyeFrame = eyeFrame,
+                         cornerRadiusDp = 12,
+-                        showLandmarks = true,
+-                        modifier = Modifier.size(width = 64.dp, height = 82.dp),
++                        showPreview = false,
+                     )
+                 }
+             }
+@@ -631,6 +634,22 @@ fun GameplayScreen(
+                         }
+                     }
+ 
++                    if (showPauseSettings) {
++                        Text("Volume ${(volume * 100).toInt()}%", color = WarmWhite)
++                        androidx.compose.material3.Slider(value = volume, onValueChange = onVolume)
++                        Text("Tentang", color = LampYellow, style = MaterialTheme.typography.titleMedium)
++                        Text("its your oel", color = SoftBlueGrey)
++                        GlossyButton(
++                            text = "PILIH LAGU",
++                            onClick = onChooseSong,
++                            variant = GlossyVariant.GOLD,
++                            icon = ELFlowIconType.SONG,
++                            modifier = Modifier.fillMaxWidth(),
++                        )
++                        androidx.compose.material3.TextButton(onClick = { showPauseSettings = false }) {
++                            Text("Kembali", color = WarmWhite)
++                        }
++                    } else {
+                     GlossyButton(
+                         text = "LANJUT",
+                         onClick = onResume,
+@@ -655,6 +674,10 @@ fun GameplayScreen(
+                         modifier = Modifier.fillMaxWidth(),
+                         testTag = "exit_home_button",
+                     )
++                    androidx.compose.material3.TextButton(onClick = { showPauseSettings = true }) {
++                        Text("PENGATURAN", color = WarmWhite)
++                    }
++                    }
+                 }
+             }
+         }
+diff --git a/app/src/main/java/com/example/ui/screens/SongAndAnalysisScreens.kt b/app/src/main/java/com/example/ui/screens/SongAndAnalysisScreens.kt
+index 1dfd7d6..baae4af 100644
+--- a/app/src/main/java/com/example/ui/screens/SongAndAnalysisScreens.kt
++++ b/app/src/main/java/com/example/ui/screens/SongAndAnalysisScreens.kt
+@@ -98,6 +98,8 @@ fun SongSelectScreen(
+     onClearError: () -> Unit,
+     onOpenSettings: () -> Unit,
+     onBack: () -> Unit,
++    history: List<Pair<String, String>> = emptyList(),
++    onPlayHistory: (String) -> Unit = {},
+ ) {
+     val isBlinkActive = controlMode == ControlMode.KEDIP || blinkInTouchMode
+ 
+@@ -297,6 +299,26 @@ fun SongSelectScreen(
+                 )
+             }
+ 
++            if (history.isNotEmpty()) {
++                Text(
++                    text = "Riwayat Lagu (ketuk untuk main lagi)",
++                    style = MaterialTheme.typography.titleMedium,
++                    color = LampYellowLight,
++                    modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
++                )
++                androidx.compose.foundation.lazy.LazyRow(
++                    modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
++                    horizontalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
++                    items(history.size) { i ->
++                        androidx.compose.material3.AssistChip(
++                            onClick = { onPlayHistory(history[i].second) },
++                            label = { Text(history[i].first, color = WarmWhite, maxLines = 1) },
++                        )
++                    }
++                }
++            }
++
+             // Records list
+             Text(
+                 text = "Rekor Tersimpan",

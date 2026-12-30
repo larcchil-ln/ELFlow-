@@ -1226,3 +1226,32 @@ private fun formatScoreId(score: Int): String {
     }
     return sb.reverse().toString()
 }
+
+private fun spawnSparks(
+    pool: MutableList<SparkParticle>,
+    nx: Float,
+    ny: Float,
+    color: Color,
+    count: Int,
+) {
+    repeat(count) {
+        if (pool.size >= MAX_PARTICLES) {
+            pool.removeAt(0)
+        }
+        val angle = Random.nextFloat() * PI.toFloat() * 1.1f + PI.toFloat() * 0.95f
+        val speed = 0.22f + Random.nextFloat() * 0.45f
+        val maxLife = 0.26f + Random.nextFloat() * 0.22f
+        pool.add(
+            SparkParticle(
+                x = nx + (Random.nextFloat() - 0.5f) * 0.08f,
+                y = ny + (Random.nextFloat() - 0.5f) * 0.02f,
+                vx = cos(angle) * speed * 0.7f,
+                vy = sin(angle) * speed * 0.9f,
+                color = if (Random.nextBoolean()) color else ChromeLight,
+                life = maxLife,
+                maxLife = maxLife,
+                radius = 4f + Random.nextFloat() * 5.5f,
+            ),
+        )
+    }
+}

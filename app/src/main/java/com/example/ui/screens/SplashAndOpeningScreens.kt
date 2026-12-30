@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Visibility
@@ -44,6 +48,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,12 +70,17 @@ import com.example.ui.components.ELFlowIconType
 import com.example.ui.components.GlossyButton
 import com.example.ui.components.GlossyIconButton
 import com.example.ui.components.GlossyVariant
+import com.example.ui.components.HomeStageCanvas
+import com.example.ui.components.homeBeatKick
 import com.example.ui.components.MetalStormStageCanvas
 import com.example.ui.theme.BloodRed
 import com.example.ui.theme.ChromeDark
 import com.example.ui.theme.ChromeLight
 import com.example.ui.theme.ChromeMid
 import com.example.ui.theme.DeepAbyss
+import com.example.ui.theme.ElevatedNavy
+import com.example.ui.theme.PanelOutline
+import com.example.ui.theme.ToscaDeep
 import com.example.ui.theme.FireOrange
 import com.example.ui.theme.InkNight
 import com.example.ui.theme.LampYellow
@@ -390,8 +402,7 @@ fun OpeningScreen(
 
 /**
  * Main Title screen (Metal Storm):
- * - Storm stage background with rain, spotlights, occasional lightning
- * - DualEyeMascot + MetalStormLogo
+ * - Poster panggung animatif (lihat HomeStageCanvas)
  * - Explicit "Kedip" / "Sentuh" control mode toggle BEFORE starting
  * - Settings gear button (blink-in-touch, reduce flashes, Uji ritme, offset slider)
  */
@@ -414,39 +425,28 @@ fun TitleScreen(
     var dialog by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     if (dialog == 1) com.example.ui.components.LeaderboardDialog(progress) { dialog = 0 }
     if (dialog == 2) com.example.ui.components.ProfileDialog(progress) { dialog = 0 }
-    var timeSec by remember { mutableFloatStateOf(0f) }
+    // State waktu hanya dibaca saat menggambar, jadi layar tidak di-recompose tiap frame.
+    val timeState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = System.nanoTime()
         while (true) {
             withFrameNanos {
-                timeSec = (System.nanoTime() - start) / 1_000_000_000f
+                timeState.floatValue = (System.nanoTime() - start) / 1_000_000_000f
             }
         }
     }
+    val rootTop = remember { mutableFloatStateOf(0f) }
+    val controlsTop = remember { mutableFloatStateOf(0f) }
 
-    val blinkCycle = timeSec % 2.9f
-    val blinkVal = if (blinkCycle in 2.55f..2.80f) {
-        1f - abs(((blinkCycle - 2.55f) / 0.25f) - 0.5f) * 2f
-    } else 0f
-    val stormPulse = ((sin(timeSec * 2.2f) + 1f) * 0.5f) * 0.4f
-    val menuFlash = if ((timeSec % 6.2f) in 0f..0.28f) (1f - (timeSec % 6.2f) / 0.28f) * 0.72f else 0f
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        MetalStormStageCanvas(
-            cityLightProgress = 0.65f,
-            bassPulse = stormPulse,
-            combo = 0,
-            overdriveActive = false,
-            lightningStrength = menuFlash,
-            lightningSeed = (timeSec / 6.2f).toInt(),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootTop.floatValue = it.positionInRoot().y },
+    ) {
+        HomeStageCanvas(
+            timeSec = { timeState.floatValue },
+            controlsTopPx = { controlsTop.floatValue },
             reduceFlashes = reduceFlashes,
-            headParallaxX = sin(timeSec * 0.4f) * 0.3f,
-            headParallaxY = 0f,
-            timeSec = timeSec,
-            fretboardHorizonYFrac = 0.62f,
-            showFlamesAtBottom = false,
-            showBandAndCrowd = true,
-            rainIntensity = 0.85f,
         )
 
         Column(
@@ -454,102 +454,123 @@ fun TitleScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top bar
+            // Tombol atas diletakkan di sudut supaya logo poster tidak tertutup
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlossyIconButton(
-                        icon = if (soundEnabled) ELFlowIconType.SOUND_ON else ELFlowIconType.SOUND_OFF,
-                        contentDescription = if (soundEnabled) "Matikan suara" else "Nyalakan suara",
-                        onClick = onToggleSound,
-                        tint = if (soundEnabled) LampYellow else SoftBlueGrey,
-                        testTag = "toggle_sound_button",
-                    )
+                GlossyIconButton(
+                    icon = if (soundEnabled) ELFlowIconType.SOUND_ON else ELFlowIconType.SOUND_OFF,
+                    contentDescription = if (soundEnabled) "Matikan suara" else "Nyalakan suara",
+                    onClick = onToggleSound,
+                    modifier = Modifier.size(40.dp),
+                    tint = if (soundEnabled) LampYellow else SoftBlueGrey,
+                    testTag = "toggle_sound_button",
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.size(40.dp).testTag("title_settings_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = NightIndigo.copy(alpha = 0.92f),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, ChromeMid),
+                        shadowElevation = 6.dp,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Pengaturan",
+                                tint = ChromeLight,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                     GlossyIconButton(
                         icon = ELFlowIconType.PLAY,
                         contentDescription = "Putar ulang pembukaan",
                         onClick = onReplayOpening,
+                        modifier = Modifier.size(40.dp),
                         tint = Tosca,
                         testTag = "replay_opening_button",
                     )
                 }
-                Surface(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.size(48.dp).testTag("title_settings_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = NightIndigo.copy(alpha = 0.92f),
-                    border = androidx.compose.foundation.BorderStroke(1.5.dp, ChromeMid),
-                    shadowElevation = 6.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Pengaturan",
-                            tint = ChromeLight,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
             }
 
-            // Art hero dari konsep UI (logo + karakter)
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.title_hero),
-                contentDescription = "ELFlow Metal Storm",
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = when {
-                    controlMode == ControlMode.SENTUH && !blinkInTouchMode -> "Mode Sentuh · Tanpa Kamera"
-                    controlMode == ControlMode.SENTUH && blinkInTouchMode -> "Mode Sentuh + Kedip Aktif"
-                    isCalibrated -> "Mode Kedip · Kalibrasi Siap"
-                    else -> "Mode Kedip · Kamera Depan Offline"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (controlMode == ControlMode.SENTUH) LampYellow else Tosca,
-            )
+            // Ruang kosong: poster animatif terlihat di sini
+            Spacer(Modifier.weight(1f))
 
-            Spacer(Modifier.height(10.dp))
-
-            // Mode Kontrol Selector (Kedip vs Sentuh)
-            ControlModeSelector(
-                selectedMode = controlMode,
-                onSelectMode = onSelectControlMode,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 400.dp)
-                    .padding(bottom = 12.dp),
-            )
-
-            // Primary actions
-            Column(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .onGloballyPositioned {
+                        controlsTop.floatValue = it.positionInRoot().y - rootTop.floatValue
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Text(
+                    text = when {
+                        controlMode == ControlMode.SENTUH && !blinkInTouchMode -> "Mode Sentuh · Tanpa Kamera"
+                        controlMode == ControlMode.SENTUH && blinkInTouchMode -> "Mode Sentuh + Kedip Aktif"
+                        isCalibrated -> "Mode Kedip · Kalibrasi Siap"
+                        else -> "Mode Kedip · Kamera Depan Offline"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (controlMode == ControlMode.SENTUH) LampYellow else Tosca,
+                )
+
+                // Mode Kontrol Selector (Kedip vs Sentuh)
+                ControlModeSelector(
+                    selectedMode = controlMode,
+                    onSelectMode = onSelectControlMode,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Tombol utama berdenyut mengikuti beat
                 com.example.ui.components.NeonMenuButton("▶  PLAY", "Mulai Petualangan", onStartPlay,
-                    Modifier.fillMaxWidth().testTag("title_start_button"), primary = true)
-                com.example.ui.components.NeonMenuButton("♫  PILIH LAGU", "Mainkan lagu dari HP", onPickSong,
-                    Modifier.fillMaxWidth().testTag("title_songs_button"))
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val pulse = 1f + 0.025f * homeBeatKick(timeState.floatValue)
+                            scaleX = pulse
+                            scaleY = pulse
+                        }
+                        .testTag("title_start_button"),
+                    primary = true)
+
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.example.ui.components.NeonMenuButton("Skor", "", { dialog = 1 }, Modifier.weight(1f))
-                    com.example.ui.components.NeonMenuButton("Profil", "", { dialog = 2 }, Modifier.weight(1f))
-                    com.example.ui.components.NeonMenuButton("Kalibrasi", "", onOpenCalibration,
+                    HomeTile(Icons.Rounded.LibraryMusic, "Pilih Lagu", onPickSong,
+                        Modifier.weight(1f).testTag("title_songs_button"))
+                    HomeTile(Icons.Rounded.EmojiEvents, "Skor", { dialog = 1 }, Modifier.weight(1f))
+                    HomeTile(Icons.Rounded.Person, "Profil", { dialog = 2 }, Modifier.weight(1f))
+                    HomeTile(Icons.Rounded.Tune, "Kalibrasi", onOpenCalibration,
                         Modifier.weight(1f).testTag("title_calibrate_button"))
                 }
             }
-            Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+/** Tombol kotak kecil bergaya game musik. */
+@Composable
+private fun HomeTile(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 6.dp, bottomEnd = 16.dp, bottomStart = 6.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(ElevatedNavy.copy(alpha = 0.92f), ToscaDeep.copy(alpha = 0.92f))))
+            .border(1.3.dp, PanelOutline, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = LampYellow, modifier = Modifier.size(22.dp))
+        Text(label, color = WarmWhite, maxLines = 1, style = MaterialTheme.typography.labelSmall)
     }
 }
 

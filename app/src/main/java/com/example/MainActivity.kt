@@ -245,6 +245,10 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         records = records,
                         history = viewModel.history.collectAsState().value,
                         onPlayHistory = { viewModel.analyzeLocalAudio(android.net.Uri.parse(it)) },
+                        onPlayRecord = { uri, diff ->
+                            viewModel.selectDifficulty(diff)
+                            viewModel.analyzeLocalAudio(android.net.Uri.parse(uri))
+                        },
                         errorMessage = songError,
                         onSelectControlMode = { mode ->
                             viewModel.setControlMode(mode)
@@ -290,6 +294,13 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         volume = viewModel.volume.collectAsState().value,
                         onVolume = viewModel::setVolume,
                         onChooseSong = viewModel::openSongSelect,
+                        offsetMs = viewModel.manualOffsetMs.collectAsState().value,
+                        onOffset = viewModel::saveManualOffset,
+                        fireEnabled = viewModel.fireEffects.collectAsState().value,
+                        onFire = viewModel::setFireEffects,
+                        vibrateEnabled = viewModel.vibration.collectAsState().value,
+                        onVibrate = viewModel::setVibration,
+                        onReduceFlashes = viewModel::setReduceFlashes,
                     )
 
                     AppScreen.RESULTS -> {

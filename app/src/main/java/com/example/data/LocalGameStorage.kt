@@ -65,6 +65,14 @@ class LocalGameStorage(context: Context) {
         get() = prefs.getFloat("music_volume", 1f)
         set(value) = prefs.edit().putFloat("music_volume", value.coerceIn(0f, 1f)).apply()
 
+    var fireEffects: Boolean
+        get() = prefs.getBoolean("fire_effects", true)
+        set(value) = prefs.edit().putBoolean("fire_effects", value).apply()
+
+    var vibration: Boolean
+        get() = prefs.getBoolean("vibration", true)
+        set(value) = prefs.edit().putBoolean("vibration", value).apply()
+
     /** Riwayat lagu: judul ke URI, terbaru di depan. */
     fun loadHistory(): List<Pair<String, String>> = runCatching {
         val arr = JSONArray(prefs.getString("song_history", "[]"))
@@ -73,7 +81,7 @@ class LocalGameStorage(context: Context) {
 
     fun addHistory(title: String, uri: String) {
         val arr = JSONArray()
-        (listOf(title to uri) + loadHistory().filter { it.second != uri }).take(20).forEach {
+        (listOf(title to uri) + loadHistory().filter { it.second != uri }).take(40).forEach {
             arr.put(JSONObject().put("t", it.first).put("u", it.second))
         }
         prefs.edit().putString("song_history", arr.toString()).apply()
@@ -134,6 +142,11 @@ class LocalGameStorage(context: Context) {
                             bestCombo = o.optInt("bestCombo", 0),
                             offsetMs = o.optInt("offsetMs", 0),
                             lastPlayedMs = o.optLong("lastPlayedMs", 0L),
+                            perfect = o.optInt("perfect"),
+                            good = o.optInt("good"),
+                            miss = o.optInt("miss"),
+                            playCount = o.optInt("playCount"),
+                            recent = o.optJSONArray("recent")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(),
                         ),
                     )
                 }
@@ -150,6 +163,9 @@ class LocalGameStorage(context: Context) {
         accuracy: Int,
         maxCombo: Int,
         offsetMs: Int,
+        perfect: Int,
+        good: Int,
+        miss: Int,
     ): Boolean {
         val current = loadRecords().toMutableList()
         val idx = current.indexOfFirst { it.songKey == songKey && it.difficulty == difficulty.name }
@@ -164,6 +180,11 @@ class LocalGameStorage(context: Context) {
                 bestCombo = maxOf(existing.bestCombo, maxCombo),
                 offsetMs = offsetMs,
                 lastPlayedMs = System.currentTimeMillis(),
+                perfect = if (better) perfect else existing.perfect,
+                good = if (better) good else existing.good,
+                miss = if (better) miss else existing.miss,
+                playCount = existing.playCount + 1,
+                recent = (existing.recent + score).takeLast(8),
             )
             better
         } else {
@@ -179,6 +200,11 @@ class LocalGameStorage(context: Context) {
                     bestCombo = maxCombo,
                     offsetMs = offsetMs,
                     lastPlayedMs = System.currentTimeMillis(),
+                    perfect = perfect,
+                    good = good,
+                    miss = miss,
+                    playCount = 1,
+                    recent = listOf(score),
                 ),
             )
             true
@@ -198,6 +224,11 @@ class LocalGameStorage(context: Context) {
                     put("bestCombo", r.bestCombo)
                     put("offsetMs", r.offsetMs)
                     put("lastPlayedMs", r.lastPlayedMs)
+                    put("perfect", r.perfect)
+                    put("good", r.good)
+                    put("miss", r.miss)
+                    put("playCount", r.playCount)
+                    put("recent", JSONArray(r.recent))
                 },
             )
         }

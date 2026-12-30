@@ -10,6 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +84,9 @@ import com.example.ui.components.ELFlowIconType
 import com.example.ui.components.GlossyButton
 import com.example.ui.components.GlossyVariant
 import com.example.ui.components.MetalStormStageCanvas
+import com.example.ui.components.drawHoldBurst
+import com.example.ui.components.drawHoldFire
+import com.example.ui.components.drawTailFire
 import com.example.ui.theme.BloodRed
 import com.example.ui.theme.ChromeDark
 import com.example.ui.theme.ChromeLight
@@ -157,9 +162,24 @@ fun GameplayScreen(
     volume: Float = 1f,
     onVolume: (Float) -> Unit = {},
     onChooseSong: () -> Unit = {},
+    offsetMs: Int = 0,
+    onOffset: (Int) -> Unit = {},
+    fireEnabled: Boolean = true,
+    onFire: (Boolean) -> Unit = {},
+    vibrateEnabled: Boolean = true,
+    onVibrate: (Boolean) -> Unit = {},
+    onReduceFlashes: (Boolean) -> Unit = {},
 ) {
     var showPauseSettings by remember(hud.paused) { androidx.compose.runtime.mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    fun buzz(type: HapticFeedbackType) {
+        if (vibrateEnabled) haptic.performHapticFeedback(type)
+    }
+    // Getar kuat saat not panjang ditahan sampai habis
+    val fullHolds = hud.notes.count { it.type == NoteType.HOLD && it.hitState == HitState.PERFECT }
+    LaunchedEffect(fullHolds) {
+        if (fullHolds > 0) buzz(HapticFeedbackType.LongPress)
+    }
     var timeSec by remember { mutableFloatStateOf(0f) }
     val particles = remember { mutableStateListOf<SparkParticle>() }
     var lastJudgementId by remember { mutableStateOf(-1L) }
@@ -200,7 +220,7 @@ fun GameplayScreen(
         if (j.id == lastJudgementId) return@LaunchedEffect
         lastJudgementId = j.id
         if (j.colorType != 3) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            buzz(HapticFeedbackType.TextHandleMove)
             val cx = when (j.lane) {
                 0 -> 0.17f
                 2 -> 0.83f
@@ -323,7 +343,7 @@ fun GameplayScreen(
                                         if (change.position.y >= height * 0.34f) {
                                             pointerLanes[pid] = lane
                                             onLanePress(lane)
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            buzz(HapticFeedbackType.TextHandleMove)
                                         }
                                         change.consume()
                                     }
@@ -333,7 +353,7 @@ fun GameplayScreen(
                                         if (pid !in pointerSwiped && startY - change.position.y > swipeThreshold) {
                                             pointerSwiped.add(pid)
                                             onSwipeUpFirefly()
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            buzz(HapticFeedbackType.LongPress)
                                         }
                                         change.consume()
                                     }
@@ -357,6 +377,7 @@ fun GameplayScreen(
                 hud = hud,
                 particles = particles,
                 timeSec = timeSec,
+                fireEnabled = fireEnabled,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -382,7 +403,7 @@ fun GameplayScreen(
                     )
                     .border(2.5.dp, ChromeLight, CircleShape)
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        buzz(HapticFeedbackType.LongPress)
                         onTriggerOverdrive()
                     }
                     .testTag("thunder_mode_button"),
@@ -588,6 +609,7 @@ fun GameplayScreen(
                             brush = Brush.verticalGradient(listOf(ChromeLight, ChromeDark)),
                             shape = RoundedCornerShape(24.dp),
                         )
+                        .verticalScroll(rememberScrollState())
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -635,10 +657,10 @@ fun GameplayScreen(
                     }
 
                     if (showPauseSettings) {
-                        Text("Volume ${(volume * 100).toInt()}%", color = WarmWhite)
-                        androidx.compose.material3.Slider(value = volume, onValueChange = onVolume)
-                        Text("Tentang", color = LampYellow, style = MaterialTheme.typography.titleMedium)
-                        Text("its your oel", color = SoftBlueGrey)
+                        com.example.ui.components.PauseSettings(
+                            volume, onVolume, offsetMs, onOffset, fireEnabled, onFire,
+                            vibrateEnabled, onVibrate, hud.reduceFlashes, onReduceFlashes,
+                        )
                         GlossyButton(
                             text = "PILIH LAGU",
                             onClick = onChooseSong,
@@ -689,6 +711,7 @@ private fun FretboardCanvas(
     hud: GameplayHudState,
     particles: List<SparkParticle>,
     timeSec: Float,
+    fireEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
@@ -915,6 +938,9 @@ private fun FretboardCanvas(
                     strokeWidth = (halfWStart * 0.36f).coerceAtLeast(3f),
                     cap = StrokeCap.Round,
                 )
+                if (fireEnabled && n.hitState == HitState.HOLDING) {
+                    drawTailFire(Offset(xStart, yStart), Offset(xEnd, yEnd), halfWStart, timeSec)
+                }
                 // Rounded top cap
                 drawCircle(
                     color = tailColor,
@@ -1030,6 +1056,39 @@ private fun FretboardCanvas(
                         glowAlpha = if (n.type == NoteType.BOTH) 0.45f else 0.18f,
                         isTarget = false,
                     )
+                }
+            }
+        }
+
+        if (fireEnabled) {
+            fun discCenter(lane: Int) = Offset(lerpX(stringCenters[lane], 1f), hitY)
+            val holding = booleanArrayOf(hud.holdActiveLeft, hud.holdActiveCenter, hud.holdActiveRight)
+            // Combo 20+: semua tombol ikut menyala
+            if (hud.combo >= 20) {
+                for (lane in 0..2) {
+                    if (!holding[lane]) drawHoldFire(discCenter(lane), discBaseRx * 0.45f, timeSec + lane, 0f, laneColors[lane])
+                }
+            }
+            for (n in hud.notes) {
+                if (n.type != NoteType.HOLD) continue
+                val lane = n.lane.coerceIn(0, 2)
+                val length = (n.endTimeMs - n.timeMs).coerceAtLeast(1L)
+                if (n.hitState == HitState.HOLDING) {
+                    val progress = (songMs - n.timeMs) / length
+                    drawHoldFire(discCenter(lane), discBaseRx * 0.85f, timeSec, progress, laneColors[lane])
+                    // Cincin pengisi: penuh = ledakan
+                    drawArc(
+                        color = Color.White,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                        useCenter = false,
+                        topLeft = Offset(discCenter(lane).x - discBaseRx * 1.12f, hitY - discBaseRy * 1.25f),
+                        size = Size(discBaseRx * 2.24f, discBaseRy * 2.5f),
+                        style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                } else if (n.hitState == HitState.PERFECT && length > 220L) {
+                    val age = (songMs - (n.endTimeMs - 85L)) / 700f
+                    if (age in 0f..1f) drawHoldBurst(discCenter(lane), discBaseRx, age, laneColors[lane], hud.reduceFlashes)
                 }
             }
         }

@@ -142,6 +142,11 @@ data class SongRecord(
     val bestCombo: Int,
     val offsetMs: Int,
     val lastPlayedMs: Long,
+    val perfect: Int = 0,
+    val good: Int = 0,
+    val miss: Int = 0,
+    val playCount: Int = 0,
+    val recent: List<Int> = emptyList(),
 )
 
 @Immutable

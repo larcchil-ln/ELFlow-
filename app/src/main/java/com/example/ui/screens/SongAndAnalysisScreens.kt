@@ -100,6 +100,7 @@ fun SongSelectScreen(
     onBack: () -> Unit,
     history: List<Pair<String, String>> = emptyList(),
     onPlayHistory: (String) -> Unit = {},
+    onPlayRecord: (String, Difficulty) -> Unit = { _, _ -> },
 ) {
     val isBlinkActive = controlMode == ControlMode.KEDIP || blinkInTouchMode
 
@@ -299,124 +300,13 @@ fun SongSelectScreen(
                 )
             }
 
-            if (history.isNotEmpty()) {
-                Text(
-                    text = "Riwayat Lagu (ketuk untuk main lagi)",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = LampYellowLight,
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
-                )
-                androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(history.size) { i ->
-                        androidx.compose.material3.AssistChip(
-                            onClick = { onPlayHistory(history[i].second) },
-                            label = { Text(history[i].first, color = WarmWhite, maxLines = 1) },
-                        )
-                    }
-                }
-            }
-
-            // Records list
-            Text(
-                text = "Rekor Tersimpan",
-                style = MaterialTheme.typography.titleMedium,
-                color = LampYellowLight,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 440.dp)
-                    .padding(top = 2.dp),
+            com.example.ui.components.SongLibrary(
+                records = records,
+                history = history,
+                onPlayHistory = onPlayHistory,
+                onPlayRecord = onPlayRecord,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp).weight(1f),
             )
-
-            if (records.isEmpty()) {
-                PosterPanel(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ELFlowIcon(type = ELFlowIconType.TROPHY, size = 28.dp, tint = MutedSlate)
-                        Text(
-                            text = "Belum ada rekor. Mulai dari Tutorial atau pilih lagu favoritmu.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SoftBlueGrey,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 440.dp)
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(records, key = { "${it.songKey}_${it.difficulty}" }) { rec ->
-                        PosterPanel(
-                            modifier = Modifier.fillMaxWidth(),
-                            borderColor = ChromeDark,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(NightIndigo)
-                                        .border(
-                                            2.dp,
-                                            when (rec.bestGrade) {
-                                                "S" -> LampYellow
-                                                "A" -> Tosca
-                                                else -> SoftBlueGrey
-                                            },
-                                            CircleShape,
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = rec.bestGrade,
-                                        fontFamily = MetalManiaFontFamily,
-                                        fontSize = 24.sp,
-                                        color = when (rec.bestGrade) {
-                                            "S" -> LampYellow
-                                            "A" -> Tosca
-                                            else -> WarmWhite
-                                        },
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = rec.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = WarmWhite,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${rec.difficulty} · Akurasi ${rec.bestAccuracy}% · Combo ${rec.bestCombo}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SoftBlueGrey,
-                                    )
-                                }
-                                Text(
-                                    text = "${rec.bestScore}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = LampYellow,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

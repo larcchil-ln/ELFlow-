@@ -331,6 +331,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.volume = if (_soundEnabled.value) value else 0f
     }
 
+    private val _fireEffects = MutableStateFlow(storage.fireEffects)
+    val fireEffects = _fireEffects.asStateFlow()
+    fun setFireEffects(on: Boolean) {
+        storage.fireEffects = on
+        _fireEffects.value = on
+    }
+
+    private val _vibration = MutableStateFlow(storage.vibration)
+    val vibration = _vibration.asStateFlow()
+    fun setVibration(on: Boolean) {
+        storage.vibration = on
+        _vibration.value = on
+    }
+
     fun analyzeLocalAudio(uri: Uri) {
         runCatching {
             getApplication<Application>().contentResolver.takePersistableUriPermission(
@@ -855,7 +869,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val label = when (judgement) {
-            Judgement.PERFECT -> "PAS!"
+            Judgement.PERFECT -> if (type == NoteType.HOLD) "MEMBARA!" else "PAS!"
             Judgement.GOOD -> "BAGUS!"
             Judgement.MISS -> "TERLEWAT"
         }
@@ -895,6 +909,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accuracy = accuracy,
                 maxCombo = maxCombo,
                 offsetMs = storage.totalOffsetMs,
+                perfect = perfectCount,
+                good = goodCount,
+                miss = missCount,
             )
             _records.value = storage.loadRecords()
             saved

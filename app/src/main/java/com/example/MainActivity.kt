@@ -199,6 +199,7 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         onOpenSettings = { showSettingsDialog = true },
                         onToggleSound = viewModel::toggleSound,
                         onReplayOpening = viewModel::replayOpening,
+                        progress = viewModel.progress.collectAsState().value,
                     )
 
                     AppScreen.CAMERA_PERMISSION -> CameraPermissionScreen(
@@ -236,7 +237,11 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         onBack = viewModel::goTitle,
                     )
 
-                    AppScreen.SONG_SELECT -> SongSelectScreen(
+                    AppScreen.SONG_SELECT -> {
+                        var showMore by remember { mutableStateOf(false) }
+                        if (showMore) {
+                            BackHandler { showMore = false }
+                        SongSelectScreen(
                         progress = viewModel.progress.collectAsState().value,
                         selectedDifficulty = difficulty,
                         controlMode = controlMode,
@@ -264,8 +269,19 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         onStartTutorial = viewModel::startTutorial,
                         onClearError = viewModel::clearSongError,
                         onOpenSettings = { showSettingsDialog = true },
-                        onBack = viewModel::goTitle,
+                        onBack = { showMore = false },
                     )
+                        } else {
+                            com.example.ui.screens.SongBrowserScreen(
+                                difficulty = difficulty,
+                                onDifficulty = viewModel::selectDifficulty,
+                                onPlay = viewModel::analyzeLocalAudio,
+                                errorMessage = songError,
+                                onBack = viewModel::goTitle,
+                                onMore = { showMore = true },
+                            )
+                        }
+                    }
 
                     AppScreen.ANALYZING -> AnalyzingScreen(
                         progress = analyzeProgress,
@@ -329,6 +345,10 @@ private fun ELFlowApp(viewModel: MainViewModel) {
 
             if (showSettingsDialog) {
                 MetalStormSettingsDialog(
+                    volume = viewModel.volume.collectAsState().value,
+                    onVolume = viewModel::setVolume,
+                    sfxVolume = viewModel.sfxVolume.collectAsState().value,
+                    onSfxVolume = viewModel::setSfxVolume,
                     soundEnabled = soundEnabled,
                     blinkInTouchMode = blinkInTouchMode,
                     reduceFlashes = reduceFlashes,

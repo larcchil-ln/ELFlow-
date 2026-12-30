@@ -409,7 +409,11 @@ fun TitleScreen(
     onOpenSettings: () -> Unit,
     onToggleSound: () -> Unit,
     onReplayOpening: () -> Unit,
+    progress: com.example.model.PlayerProgress = com.example.model.PlayerProgress(),
 ) {
+    var dialog by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    if (dialog == 1) com.example.ui.components.LeaderboardDialog(progress) { dialog = 0 }
+    if (dialog == 2) com.example.ui.components.ProfileDialog(progress) { dialog = 0 }
     var timeSec by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = System.nanoTime()
@@ -494,24 +498,15 @@ fun TitleScreen(
                 }
             }
 
-            Spacer(Modifier.weight(0.55f))
-
-            DualEyeMascot(
-                blinkLeft = blinkVal,
-                blinkRight = blinkVal,
-                smile = 0.72f,
+            // Art hero dari konsep UI (logo + karakter)
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.title_hero),
+                contentDescription = "ELFlow Metal Storm",
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxWidth(0.54f)
-                    .height(108.dp),
-            )
-            MetalStormLogo(fontSizeSp = 68f)
-            Text(
-                text = "METAL STORM",
-                fontFamily = UnboundedFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 12.sp,
-                color = LightningBlue,
-                letterSpacing = 5.sp,
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -525,7 +520,7 @@ fun TitleScreen(
                 color = if (controlMode == ControlMode.SENTUH) LampYellow else Tosca,
             )
 
-            Spacer(Modifier.weight(0.85f))
+            Spacer(Modifier.height(10.dp))
 
             // Mode Kontrol Selector (Kedip vs Sentuh)
             ControlModeSelector(
@@ -539,39 +534,18 @@ fun TitleScreen(
 
             // Primary actions
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 400.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GlossyButton(
-                    text = "MULAI MAIN",
-                    icon = ELFlowIconType.PLAY,
-                    variant = GlossyVariant.CORAL,
-                    onClick = onStartPlay,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "title_start_button",
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    GlossyButton(
-                        text = "Pilih Lagu",
-                        icon = ELFlowIconType.SONG,
-                        variant = GlossyVariant.GOLD,
-                        onClick = onPickSong,
-                        modifier = Modifier.weight(1f),
-                        testTag = "title_songs_button",
-                    )
-                    GlossyButton(
-                        text = "Kalibrasi",
-                        icon = ELFlowIconType.CALIBRATE,
-                        variant = GlossyVariant.TOSCA,
-                        onClick = onOpenCalibration,
-                        modifier = Modifier.weight(1f),
-                        testTag = "title_calibrate_button",
-                    )
+                com.example.ui.components.NeonMenuButton("▶  PLAY", "Mulai Petualangan", onStartPlay,
+                    Modifier.fillMaxWidth().testTag("title_start_button"), primary = true)
+                com.example.ui.components.NeonMenuButton("♫  PILIH LAGU", "Mainkan lagu dari HP", onPickSong,
+                    Modifier.fillMaxWidth().testTag("title_songs_button"))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.ui.components.NeonMenuButton("Skor", "", { dialog = 1 }, Modifier.weight(1f))
+                    com.example.ui.components.NeonMenuButton("Profil", "", { dialog = 2 }, Modifier.weight(1f))
+                    com.example.ui.components.NeonMenuButton("Kalibrasi", "", onOpenCalibration,
+                        Modifier.weight(1f).testTag("title_calibrate_button"))
                 }
             }
             Spacer(Modifier.height(10.dp))

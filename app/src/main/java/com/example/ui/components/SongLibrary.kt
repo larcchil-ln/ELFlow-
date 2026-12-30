@@ -121,26 +121,39 @@ fun SongLibrary(
 
 @Composable
 private fun SongRow(badge: String, accent: Color, title: String, subtitle: String, trailing: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(DeepAbyss.copy(alpha = 0.94f))
-            .border(1.dp, ChromeDark, shape)
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(NightIndigo, DeepAbyss)))
+            .border(1.2.dp, accent.copy(alpha = 0.7f), shape)
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(42.dp).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
-            Text(badge, color = accent, style = MaterialTheme.typography.titleMedium)
+        Box(
+            Modifier.size(62.dp).clip(RoundedCornerShape(12.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Tosca, ToscaDeep))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(badge, color = WarmWhite, style = MaterialTheme.typography.headlineSmall)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = WarmWhite, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            Text(title, color = WarmWhite, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, color = SoftBlueGrey, style = MaterialTheme.typography.labelSmall)
         }
-        if (trailing.isNotEmpty()) Text(trailing, color = LampYellow, style = MaterialTheme.typography.labelLarge)
+        Column(horizontalAlignment = Alignment.End) {
+            if (trailing.isNotEmpty()) Text(trailing, color = LampYellow, style = MaterialTheme.typography.labelLarge)
+            Text(
+                "PLAY",
+                color = WarmWhite,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.clip(CircleShape).background(ToscaDeep).border(1.dp, Tosca, CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 5.dp),
+            )
+        }
     }
 }
 

@@ -760,32 +760,35 @@ fun GameplayScreen(
                         }
                     } else {
                     GlossyButton(
-                        text = "LANJUT",
+                        text = "LANJUTKAN",
                         onClick = onResume,
-                        variant = GlossyVariant.TOSCA,
+                        variant = GlossyVariant.GOLD,
                         icon = ELFlowIconType.PLAY,
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "resume_button",
                     )
                     GlossyButton(
-                        text = "ULANGI LAGU",
+                        text = "RESTART",
                         onClick = onRestart,
-                        variant = GlossyVariant.GOLD,
+                        variant = GlossyVariant.TOSCA,
                         icon = ELFlowIconType.RESTART,
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "restart_button",
                     )
                     GlossyButton(
-                        text = "MENU UTAMA",
+                        text = "PENGATURAN",
+                        onClick = { showPauseSettings = true },
+                        variant = GlossyVariant.TOSCA,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GlossyButton(
+                        text = "KELUAR",
                         onClick = onExitHome,
                         variant = GlossyVariant.CORAL,
                         icon = ELFlowIconType.HOME,
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "exit_home_button",
                     )
-                    androidx.compose.material3.TextButton(onClick = { showPauseSettings = true }) {
-                        Text("PENGATURAN", color = WarmWhite)
-                    }
                     }
                 }
             }

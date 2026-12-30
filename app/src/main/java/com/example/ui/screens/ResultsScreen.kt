@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.ChromeDark
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -118,6 +119,12 @@ fun ResultsScreen(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val stars = if (result.failed) 0 else when (result.grade) { "S" -> 3; "A", "B" -> 2; "C" -> 1; else -> 0 }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    repeat(3) { i ->
+                        Text("★", fontSize = if (i == 1) 62.sp else 46.sp, color = if (i < stars) LampYellow else ChromeDark)
+                    }
+                }
                 if (result.isNewRecord) {
                     Text(
                         text = "REKOR BARU!",

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -109,7 +110,7 @@ fun GlossyButton(
         GlossyVariant.NIGHT -> ButtonColors(ElevatedNavy, NightIndigo, DeepAbyss, WarmWhite, ChromeMid)
     }
 
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(26.dp)
     val alpha = if (enabled) 1f else 0.45f
 
     Box(
@@ -289,6 +290,10 @@ fun MetalStormSettingsDialog(
     onManualOffsetChange: (Int) -> Unit,
     onOpenCalibration: () -> Unit,
     onDismiss: () -> Unit,
+    volume: Float = 1f,
+    onVolume: (Float) -> Unit = {},
+    sfxVolume: Float = 1f,
+    onSfxVolume: (Float) -> Unit = {},
 ) {
     Dialog(onDismissRequest = onDismiss) {
         PosterPanel(
@@ -296,6 +301,8 @@ fun MetalStormSettingsDialog(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
+                modifier = Modifier.heightIn(max = 560.dp)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
@@ -318,6 +325,12 @@ fun MetalStormSettingsDialog(
                         testTag = "settings_close_button",
                     )
                 }
+
+                Text("Audio", color = WarmWhite, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                Text("Musik ${(volume * 100).toInt()}%", color = SoftBlueGrey)
+                androidx.compose.material3.Slider(value = volume, onValueChange = onVolume)
+                Text("Efek Suara ${(sfxVolume * 100).toInt()}%", color = SoftBlueGrey)
+                androidx.compose.material3.Slider(value = sfxVolume, onValueChange = onSfxVolume)
 
                 SettingSwitchRow(
                     title = "Suara & Efek Badai",

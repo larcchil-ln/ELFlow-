@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.example.ui.components.SplashStage
 import com.example.ui.components.HomeTitle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -131,83 +133,46 @@ fun MetalStormLogo(
     }
 }
 
-/**
- * Splash (~2.1s): Metal Storm charcoal void, lightning strikes as DualEyeMascot opens & blinks,
- * then ELFlow logo emerges in Metal Mania.
- */
+/** Splash: poster panggung animatif, menunggu pemain mengetuk layar. */
 @Composable
 fun SplashScreen(
     reduceFlashes: Boolean = false,
     onFinished: () -> Unit,
 ) {
-    var elapsed by remember { mutableFloatStateOf(0f) }
+    val time = remember { mutableFloatStateOf(0f) }
+    var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val start = System.nanoTime()
-        while (elapsed < 2.2f) {
-            withFrameNanos {
-                elapsed = (System.nanoTime() - start) / 1_000_000_000f
-            }
+        while (true) {
+            withFrameNanos { time.floatValue = (System.nanoTime() - start) / 1_000_000_000f }
         }
-        onFinished()
     }
 
-    val eyeFade = ((elapsed - 0.3f) / 0.4f).coerceIn(0f, 1f)
-    val blink = if (elapsed in 1.0f..1.26f) {
-        abs(((elapsed - 1.0f) / 0.26f) - 0.5f) * 2f
-    } else 1f
-    val flash = if (elapsed in 1.15f..1.55f) (1f - (elapsed - 1.15f) / 0.4f) else 0f
-
-    Box(modifier = Modifier.fillMaxSize().background(InkNight)) {
-        MetalStormStageCanvas(
-            cityLightProgress = 0.25f,
-            bassPulse = flash * 0.6f,
-            combo = 0,
-            overdriveActive = false,
-            lightningStrength = flash,
-            lightningSeed = 11,
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("splash_tap_to_start")
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClickLabel = "Mulai",
+            ) {
+                if (!started && time.floatValue > 0.9f) {
+                    started = true
+                    onFinished()
+                }
+            },
+    ) {
+        SplashStage(timeSec = { time.floatValue }, reduceFlashes = reduceFlashes)
+        HomeTitle(
+            timeSec = { time.floatValue },
             reduceFlashes = reduceFlashes,
-            headParallaxX = 0f,
-            headParallaxY = 0f,
-            timeSec = elapsed,
-            fretboardHorizonYFrac = 0.68f,
-            showFlamesAtBottom = false,
-            showBandAndCrowd = false,
-            rainIntensity = 0.65f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 8.dp)
+                .height(128.dp),
         )
-
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            DualEyeMascot(
-                blinkLeft = (1f - blink * eyeFade).coerceIn(0f, 1f),
-                blinkRight = (1f - blink * eyeFade).coerceIn(0f, 1f),
-                smile = 0.65f,
-                modifier = Modifier
-                    .fillMaxWidth(0.56f)
-                    .height(114.dp)
-                    .graphicsLayer { alpha = eyeFade },
-            )
-            Spacer(Modifier.height(10.dp))
-            val logoAlpha = ((elapsed - 0.95f) / 0.42f).coerceIn(0f, 1f)
-            MetalStormLogo(
-                fontSizeSp = 68f,
-                modifier = Modifier.graphicsLayer {
-                    alpha = logoAlpha
-                    scaleX = 0.85f + logoAlpha * 0.15f
-                    scaleY = 0.85f + logoAlpha * 0.15f
-                },
-            )
-            Text(
-                text = "METAL STORM",
-                fontFamily = UnboundedFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 12.sp,
-                color = LightningBlue.copy(alpha = logoAlpha),
-                letterSpacing = 5.sp,
-            )
-        }
     }
 }
 

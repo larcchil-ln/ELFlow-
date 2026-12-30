@@ -448,61 +448,12 @@ fun AnalyzingScreen(
     }
 }
 
-/**
- * Animated 3-2-1 countdown overlay before gameplay starts.
- */
+/** Hitung mundur 3-2-1 di panggung animatif. */
 @Composable
 fun CountdownScreen(
     countValue: Int,
     songTitle: String,
     reduceFlashes: Boolean = false,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        MetalStormStageCanvas(
-            cityLightProgress = 0.35f,
-            bassPulse = 0.4f,
-            combo = 0,
-            overdriveActive = countValue == 0,
-            lightningStrength = if (countValue == 0) 0.75f else 0.15f,
-            lightningSeed = countValue + 7,
-            reduceFlashes = reduceFlashes,
-            headParallaxX = 0f,
-            headParallaxY = 0f,
-            timeSec = (4 - countValue).toFloat(),
-            fretboardHorizonYFrac = 0.65f,
-            showFlamesAtBottom = countValue == 0,
-            showBandAndCrowd = true,
-            rainIntensity = 0.9f,
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = songTitle,
-                style = MaterialTheme.typography.titleLarge,
-                color = SoftBlueGrey,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = if (countValue > 0) countValue.toString() else "GAS!",
-                fontFamily = MetalManiaFontFamily,
-                fontSize = 94.sp,
-                color = when (countValue) {
-                    3 -> Tosca
-                    2 -> LampYellow
-                    1 -> Coral
-                    else -> LampYellowLight
-                },
-                letterSpacing = 3.sp,
-            )
-        }
-    }
+    com.example.ui.components.CountdownStage(countValue, songTitle, reduceFlashes)
 }

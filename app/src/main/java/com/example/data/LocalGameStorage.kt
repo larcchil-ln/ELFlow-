@@ -31,8 +31,8 @@ class LocalGameStorage(context: Context) {
 
     var controlMode: ControlMode
         get() = runCatching {
-            ControlMode.valueOf(prefs.getString(KEY_CONTROL_MODE, ControlMode.KEDIP.name) ?: ControlMode.KEDIP.name)
-        }.getOrDefault(ControlMode.KEDIP)
+            ControlMode.valueOf(prefs.getString(KEY_CONTROL_MODE, ControlMode.SENTUH.name) ?: ControlMode.SENTUH.name)
+        }.getOrDefault(ControlMode.SENTUH)
         set(value) = prefs.edit().putString(KEY_CONTROL_MODE, value.name).apply()
 
     /** Default OFF: "Aktifkan kedip di mode sentuh" */

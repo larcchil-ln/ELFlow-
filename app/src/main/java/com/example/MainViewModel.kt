@@ -197,24 +197,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSplashFinished() {
-        val next = if (storage.hasSeenOpening) AppScreen.TITLE else AppScreen.OPENING
-        _screen.value = next
-        if (next == AppScreen.TITLE) {
-            // Riff pembuka dulu, suasana menu menyusul setelah 4 detik
-            sfx.playOpeningChord()
-            viewModelScope.launch {
-                delay(4100L)
-                val now = _screen.value
-                if (now == AppScreen.TITLE || now == AppScreen.SONG_SELECT) updateMenuAmbienceFor(now)
-            }
-        } else {
-            updateMenuAmbienceFor(next)
-        }
+        _screen.value = AppScreen.TITLE
+        updateMenuAmbienceFor(AppScreen.TITLE)
     }
 
-    fun unlockOpeningAudio() {
-        sfx.playOpeningChord()
-    }
+    fun unlockOpeningAudio() = Unit
 
     fun finishOpening() {
         storage.hasSeenOpening = true

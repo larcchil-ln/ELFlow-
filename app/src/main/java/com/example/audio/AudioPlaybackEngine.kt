@@ -192,49 +192,6 @@ class SoundEffectsPlayer(context: Context) {
     private val sampleRate = 22050
     private var ambienceRequested: Boolean = false
 
-    /** Riff gitar metal 4 detik: chug palm-mute E rendah + melodi lead berdistorsi. */
-    fun playOpeningChord() {
-        if (!enabled) return
-        playAsync {
-            val total = 4.0
-            val out = ShortArray((sampleRate * total).toInt())
-            // mulai (detik), panjang, frekuensi (Hz)
-            val lead = arrayOf(
-                doubleArrayOf(0.00, 0.25, 329.63), doubleArrayOf(0.25, 0.25, 392.00),
-                doubleArrayOf(0.50, 0.25, 493.88), doubleArrayOf(0.75, 0.25, 440.00),
-                doubleArrayOf(1.00, 0.25, 392.00), doubleArrayOf(1.25, 0.25, 369.99),
-                doubleArrayOf(1.50, 0.50, 392.00), doubleArrayOf(2.00, 0.20, 493.88),
-                doubleArrayOf(2.20, 0.20, 587.33), doubleArrayOf(2.40, 0.20, 659.25),
-                doubleArrayOf(2.60, 1.40, 659.25),
-            )
-            var phase = 0.0
-            var rhythmPhase = 0.0
-            var fifthPhase = 0.0
-            var cab = 0.0
-            var current = 0
-            for (i in out.indices) {
-                val t = i.toDouble() / sampleRate
-                while (current < lead.lastIndex && t >= lead[current + 1][0]) current++
-                val note = lead[current]
-                val local = t - note[0]
-                // vibrato pada nada panjang terakhir
-                val vibrato = if (current == lead.lastIndex && local > 0.25) 1.0 + 0.012 * kotlin.math.sin(local * 36.0) else 1.0
-                phase = (phase + note[2] * vibrato / sampleRate) % 1.0
-                rhythmPhase = (rhythmPhase + 82.41 / sampleRate) % 1.0
-                fifthPhase = (fifthPhase + 123.47 / sampleRate) % 1.0
-                val leadEnv = minOf(local / 0.006, 1.0) * kotlin.math.exp(-local * 0.9)
-                val chug = if (t < 2.6) kotlin.math.exp(-(t % 0.125) * 22.0) else kotlin.math.exp(-(t - 2.6) * 0.8)
-                val lp = 2.0 * phase - 1.0
-                val rh = (2.0 * rhythmPhase - 1.0) + (2.0 * fifthPhase - 1.0)
-                val dirty = kotlin.math.tanh(lp * 4.0) * leadEnv * 0.55 + kotlin.math.tanh(rh * 5.0) * chug * 0.45
-                cab += (dirty - cab) * 0.38
-                val fade = minOf(1.0, (total - t) / 0.35)
-                out[i] = (cab * fade * 0.75 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
-            }
-            out
-        }
-    }
-
     fun playHit(perfect: Boolean) {
         if (!enabled) return
         playAsync {

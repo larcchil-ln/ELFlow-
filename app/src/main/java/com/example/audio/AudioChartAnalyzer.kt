@@ -104,7 +104,7 @@ object AudioChartAnalyzer {
      * Synthesized 20-second interactive tutorial WAV played through Media3 ExoPlayer.
      */
     fun createInteractiveTutorial(context: Context): AnalyzedAudio {
-        val durationSec = 20.0
+        val durationSec = 22.0
         val totalSamples = (TARGET_SAMPLE_RATE * durationSec).toInt()
         val pcm = FloatArray(totalSamples)
         val bpm = 100.0
@@ -149,18 +149,18 @@ object AudioChartAnalyzer {
         for (i in pcm.indices) pcm[i] *= norm
 
         val notes = listOf(
-            ChartNote(1, 1800L, 1800L, NoteType.LEFT, 0),
-            ChartNote(2, 3000L, 3000L, NoteType.LEFT, 0),
-            ChartNote(3, 4500L, 4500L, NoteType.RIGHT, 2),
-            ChartNote(4, 5700L, 5700L, NoteType.RIGHT, 2),
-            ChartNote(5, 7200L, 7200L, NoteType.BOTH, 1),
-            ChartNote(6, 8400L, 8400L, NoteType.BOTH, 1),
-            ChartNote(7, 9800L, 11100L, NoteType.HOLD, 0),
-            ChartNote(8, 12100L, 13300L, NoteType.HOLD, 2),
-            ChartNote(9, 14400L, 14400L, NoteType.FIREFLY, 1),
-            ChartNote(10, 16000L, 16000L, NoteType.LEFT, 0),
-            ChartNote(11, 16900L, 16900L, NoteType.RIGHT, 2),
-            ChartNote(12, 17800L, 18700L, NoteType.HOLD, 1),
+            ChartNote(1, 3600L, 3600L, NoteType.LEFT, 0),
+            ChartNote(2, 4800L, 4800L, NoteType.LEFT, 0),
+            ChartNote(3, 6300L, 6300L, NoteType.RIGHT, 2),
+            ChartNote(4, 7500L, 7500L, NoteType.RIGHT, 2),
+            ChartNote(5, 9000L, 9000L, NoteType.BOTH, 1),
+            ChartNote(6, 10200L, 10200L, NoteType.BOTH, 1),
+            ChartNote(7, 11600L, 12900L, NoteType.HOLD, 0),
+            ChartNote(8, 13900L, 15100L, NoteType.HOLD, 2),
+            ChartNote(9, 16200L, 16200L, NoteType.FIREFLY, 1),
+            ChartNote(10, 17800L, 17800L, NoteType.LEFT, 0),
+            ChartNote(11, 18700L, 18700L, NoteType.RIGHT, 2),
+            ChartNote(12, 19600L, 20500L, NoteType.HOLD, 1),
         )
 
         val bassEnvelope = computeBassEnvelope(pcm)
@@ -171,14 +171,14 @@ object AudioChartAnalyzer {
             chart = SongChart(
                 id = "elflow_tutorial_20s",
                 title = "Tutorial Badai",
-                durationMs = 20_000L,
+                durationMs = 22_000L,
                 bpm = 100,
                 beatOffsetMs = 0L,
                 difficulty = Difficulty.SANTAI,
                 isTutorial = true,
                 notes = notes,
                 bassEnvelope = bassEnvelope,
-                lightningTimesMs = longArrayOf(7200L, 14400L, 17800L),
+                lightningTimesMs = longArrayOf(9000L, 16200L, 19600L),
             ),
             playbackUri = Uri.fromFile(wavFile),
         )
@@ -631,8 +631,25 @@ object AudioChartAnalyzer {
         }
         var tapStep = 0
 
+        // Not baru muncul setelah lagunya benar-benar masuk (intro sunyi/pelan dilewati),
+        // minimal 3 detik supaya pemain sempat siap, maksimal 15 detik.
+        val window = (1000.0 / frameMs).toInt().coerceAtLeast(1)
+        var introFrame = 0
+        var rolling = 0f
+        for (i in 0 until frameCount) {
+            rolling += frameEnergy[i]
+            if (i >= window) rolling -= frameEnergy[i - window]
+            if (i >= window && rolling / window >= avgSongEnergy * 0.6f) {
+                introFrame = i - window / 2
+                break
+            }
+        }
+        val firstNoteMs = (introFrame * frameMs).toLong()
+            .coerceIn(3000L, 15_000L)
+            .coerceAtMost(durationMs / 3)
+
         for (cand in candidates) {
-            if (cand.timeMs < 600L || cand.timeMs > durationMs - 800L) continue
+            if (cand.timeMs < firstNoteMs || cand.timeMs > durationMs - 800L) continue
             val near = candidates.filter { abs(it.timeMs - cand.timeMs) <= 4000L }
             val nb = cand.bassStrength / near.maxOf { it.bassStrength }.coerceAtLeast(0.01f)
             val nm = cand.midStrength / near.maxOf { it.midStrength }.coerceAtLeast(0.01f)
@@ -766,7 +783,7 @@ object AudioChartAnalyzer {
         // Only if audio has virtually zero detected flux (e.g. pure sine drone), anchor notes strictly to estimated beat grid
         if (notes.size < 6 && durationMs > 4000L) {
             notes.clear()
-            var t = 1200L + beatOffsetMs
+            var t = firstNoteMs + beatOffsetMs
             var idx = 0
             while (t < durationMs - 900L) {
                 val lane = idx % 3

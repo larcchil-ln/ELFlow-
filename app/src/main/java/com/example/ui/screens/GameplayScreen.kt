@@ -299,12 +299,12 @@ fun GameplayScreen(
             .offset { IntOffset(shakeX, shakeY) },
     ) {
         // 1. Panggung konser (lebar penuh, menempel di atas)
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.stage_bg),
-            contentDescription = null,
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            alignment = Alignment.TopCenter,
-            modifier = Modifier.fillMaxSize(),
+        com.example.ui.components.LiveBandStage(
+            songTimeMs = hud.songTimeMs,
+            bpm = hud.bpm,
+            beatOffsetMs = hud.beatOffsetMs,
+            bass = hud.bassPulse,
+            reduceFlashes = hud.reduceFlashes,
         )
         // Lampu panggung berdenyut mengikuti bass
         if (!hud.reduceFlashes) {

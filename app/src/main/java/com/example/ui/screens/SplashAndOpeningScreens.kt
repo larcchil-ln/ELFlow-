@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,8 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -435,17 +436,10 @@ fun TitleScreen(
             }
         }
     }
-    val rootTop = remember { mutableFloatStateOf(0f) }
-    val controlsTop = remember { mutableFloatStateOf(0f) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { rootTop.floatValue = it.positionInRoot().y },
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         HomeStageCanvas(
             timeSec = { timeState.floatValue },
-            controlsTopPx = { controlsTop.floatValue },
             reduceFlashes = reduceFlashes,
         )
 
@@ -500,20 +494,30 @@ fun TitleScreen(
                 }
             }
 
-            // Ruang kosong: poster animatif terlihat di sini
-            Spacer(Modifier.weight(1f))
+        }
 
+        // Menu di bagian bawah-tengah: di atas barisan penonton dan equalizer
+        val density = LocalDensity.current
+        val statusDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val menuTop = maxOf(
+                statusDp + 100.dp,
+                minOf(maxHeight * 0.69f - 112.dp, maxHeight - 320.dp),
+            )
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(top = menuTop, start = 30.dp, end = 30.dp)
                     .widthIn(max = 400.dp)
-                    .onGloballyPositioned {
-                        controlsTop.floatValue = it.positionInRoot().y - rootTop.floatValue
-                    },
+                    .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(DeepAbyss.copy(alpha = 0.82f))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                     text = when {
                         controlMode == ControlMode.SENTUH && !blinkInTouchMode -> "Mode Sentuh · Tanpa Kamera"
                         controlMode == ControlMode.SENTUH && blinkInTouchMode -> "Mode Sentuh + Kedip Aktif"
@@ -563,7 +567,7 @@ private fun HomeTile(icon: ImageVector, label: String, onClick: () -> Unit, modi
     Column(
         modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(ElevatedNavy.copy(alpha = 0.92f), ToscaDeep.copy(alpha = 0.92f))))
+            .background(Brush.verticalGradient(listOf(ElevatedNavy.copy(alpha = 0.84f), ToscaDeep.copy(alpha = 0.84f))))
             .border(1.3.dp, PanelOutline, shape)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 2.dp),

@@ -6,17 +6,20 @@ import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint as LayerPaint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -90,6 +93,10 @@ private val Hands = listOf(
 
 private class HomeArt(
     val poster: Bitmap,
+    val posterImage: ImageBitmap,
+    val logoGlow: ImageBitmap,
+    val logoMask: ImageBitmap,
+    val crowdRow: ImageBitmap,
     val handA: ImageBitmap,
     val handB: ImageBitmap,
     val smoke: ImageBitmap,
@@ -102,15 +109,14 @@ private class HomeArt(
 }
 
 /**
- * Beranda animatif: poster panggung dengan rambut berkibar (mesh warp), lampu berkedip,
- * asap, percikan api, petir, tangan metal penonton, dan equalizer mengikuti ketukan.
+ * Beranda animatif layar penuh: poster panggung dengan rambut berkibar (mesh warp), logo
+ * bercahaya, lampu berkedip, asap, petir, barisan penonton, dan equalizer di dasar layar.
  *
- * [timeSec] dan [controlsTopPx] sengaja berupa lambda agar hanya fase gambar yang diulang.
+ * [timeSec] sengaja berupa lambda agar hanya fase gambar yang diulang.
  */
 @Composable
 fun HomeStageCanvas(
     timeSec: () -> Float,
-    controlsTopPx: () -> Float,
     reduceFlashes: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -120,8 +126,13 @@ fun HomeStageCanvas(
         fun load(id: Int) = BitmapFactory.decodeResource(res, id, opts)
         val raw = res.openRawResource(R.raw.home_warp).use { it.readBytes() }
         val n = (COLS + 1) * (ROWS + 1)
+        val poster = load(R.drawable.home_poster)
         HomeArt(
-            poster = load(R.drawable.home_poster),
+            poster = poster,
+            posterImage = poster.asImageBitmap(),
+            logoGlow = load(R.drawable.home_logo_glow).asImageBitmap(),
+            logoMask = load(R.drawable.home_logo_mask).asImageBitmap(),
+            crowdRow = load(R.drawable.home_crowd).asImageBitmap(),
             handA = load(R.drawable.home_hand_a).asImageBitmap(),
             handB = load(R.drawable.home_hand_b).asImageBitmap(),
             smoke = load(R.drawable.home_smoke).asImageBitmap(),
@@ -129,22 +140,36 @@ fun HomeStageCanvas(
             crowd = FloatArray(n) { (raw[n + it].toInt() and 0xFF) / 255f },
         )
     }
-    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
+    val density = LocalDensity.current
+    val statusTop = WindowInsets.statusBars.getTop(density).toFloat()
+    val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
 
     Canvas(modifier.fillMaxSize()) {
         val t = timeSec()
         val kick = homeBeatKick(t)
-        val limit = controlsTopPx().takeIf { it > 0f } ?: (size.height * 0.72f)
 
-        // Poster selebar layar; diperkecil hanya pada layar pendek.
+        // Poster selebar layar (dibatasi pada layar lebar/tablet).
         val top = max(0f, statusTop - 12.dp.toPx())
-        var ph = size.width * ART_H / ART_W
-        if (top + ph * 0.9f > limit) ph = (limit - top) / 0.9f
-        val pw = ph * ART_W / ART_H
+        val pw = min(size.width, size.height / 1.5f)
+        val ph = pw * ART_H / ART_W
         val left = (size.width - pw) / 2f
         val s = pw / ART_W
+        val posterBottom = top + ph
 
         drawRect(NightBase)
+
+        // Cermin tepi atas poster supaya wallpaper penuh sampai belakang status bar.
+        if (top > 0f) {
+            withTransform({ scale(1f, -1f, Offset(0f, top)) }) {
+                drawImage(
+                    art.posterImage,
+                    // hanya baris paling atas, agar kepala gitar tidak ikut terpantul
+                    srcSize = IntSize(ART_W.toInt(), 34),
+                    dstOffset = IntOffset(left.toInt(), top.toInt()),
+                    dstSize = IntSize(pw.toInt(), top.toInt() + 1),
+                )
+            }
+        }
 
         // Denyut halus seluruh panggung mengikuti ketukan.
         val zoom = 1f + 0.006f * kick
@@ -155,19 +180,14 @@ fun HomeStageCanvas(
                 scale(s, s, Offset.Zero)
             }) {
                 drawBeams(art.path, t, reduceFlashes)
+                drawLogo(art, t, kick, reduceFlashes)
                 drawLamps(t, kick, reduceFlashes)
                 drawGlows(t, kick)
                 if (!reduceFlashes) drawBolt(art.path, t)
             }
         }
 
-        // Pinggiran dilembutkan supaya menyatu dengan latar.
-        if (top > 0f) {
-            drawRect(
-                Brush.verticalGradient(listOf(NightBase, Color.Transparent), top, top + 34.dp.toPx()),
-                Offset(0f, 0f), Size(size.width, top + 34.dp.toPx()),
-            )
-        }
+        // Pinggiran dilembutkan pada layar lebar.
         if (left > 1f) {
             val f = 28.dp.toPx()
             drawRect(
@@ -180,22 +200,13 @@ fun HomeStageCanvas(
             )
         }
 
-        drawSmoke(art.smoke, t, limit)
-        drawSparks(t, limit)
-
-        val floor = min(top + ph, limit + 34.dp.toPx())
-        drawHands(art, t, kick, floor, left, s)
-
-        val fadeTop = floor - 70.dp.toPx()
-        drawRect(
-            Brush.verticalGradient(
-                0f to Color.Transparent, 0.7f to NightBase.copy(alpha = 0.82f), 1f to NightBase,
-                startY = fadeTop, endY = floor,
-            ),
-            Offset(0f, fadeTop), Size(size.width, floor - fadeTop),
-        )
-        drawRect(NightBase, Offset(0f, floor - 1f), Size(size.width, size.height - floor + 1f))
-        drawEqualizer(t, kick, limit)
+        drawCrowdRows(art.crowdRow, t, kick, posterBottom, s)
+        drawSmoke(art.smoke, t, posterBottom - 40.dp.toPx())
+        drawSmoke(art.smoke, t + 7f, size.height)
+        drawSparks(t, size.height)
+        drawHands(art, t, kick, posterBottom, left, s)
+        drawHands(art, t + 0.23f, kick, size.height - navBottom + 10.dp.toPx(), left, s)
+        drawEqualizer(t, kick, size.height - navBottom)
     }
 }
 
@@ -381,19 +392,113 @@ private fun DrawScope.drawHands(art: HomeArt, t: Float, kick: Float, floor: Floa
     }
 }
 
-/** Equalizer neon di batas atas tombol. */
-private fun DrawScope.drawEqualizer(t: Float, kick: Float, limit: Float) {
-    val count = 36
-    val step = size.width / count
-    val maxH = 20.dp.toPx()
-    for (i in 0 until count) {
-        val wave = 0.5f + 0.5f * sin(t * (5f + i % 7) + i * 1.7f)
-        val h = 2.dp.toPx() + maxH * wave * (0.35f + 0.65f * kick)
+/** Logo ELFlow Metal Storm: pendar neon berdenyut, kilau menyapu, dan kerlip bintang. */
+private fun DrawScope.drawLogo(art: HomeArt, t: Float, kick: Float, calm: Boolean) {
+    val origin = IntOffset(50, 80)
+    val area = IntSize(art.logoMask.width, art.logoMask.height)
+    val pulse = if (calm) 0.75f + 0.15f * sin(t * 1.6f) else 0.55f + 0.45f * kick + 0.10f * sin(t * 11f)
+    drawImage(art.logoGlow, dstOffset = origin, dstSize = area, alpha = pulse.coerceIn(0f, 1f), blendMode = BlendMode.Plus)
+    drawImage(art.logoGlow, dstOffset = origin, dstSize = area, alpha = 0.45f, blendMode = BlendMode.Screen)
+    drawImage(art.logoMask, dstOffset = origin, dstSize = area, alpha = 0.20f + 0.35f * kick, blendMode = BlendMode.Plus)
+
+    // Kilau miring yang hanya mengenai huruf.
+    val phase = (t % 2.8f) / 1.1f
+    if (phase < 1f) {
+        val bounds = Rect(50f, 80f, 50f + area.width, 80f + area.height)
+        val x = bounds.left - 160f + (bounds.width + 320f) * phase
+        val canvas = drawContext.canvas
+        canvas.saveLayer(bounds, LayerPaint())
+        drawImage(art.logoMask, dstOffset = origin, dstSize = area)
         drawRect(
-            if (i % 2 == 0) Magenta else Cyan,
-            Offset(i * step + step * 0.2f, limit - h - 2.dp.toPx()),
-            Size(step * 0.6f, h),
-            alpha = 0.45f,
+            Brush.linearGradient(
+                listOf(Color.Transparent, Color(0xFFFFF27A), Color.Transparent),
+                Offset(x - 70f, 80f), Offset(x + 70f, 140f),
+            ),
+            bounds.topLeft, bounds.size, blendMode = BlendMode.SrcIn,
         )
+        canvas.restore()
+    }
+
+    val stars = listOf(Offset(190f, 190f), Offset(520f, 130f), Offset(722f, 186f), Offset(330f, 370f), Offset(690f, 300f))
+    stars.forEachIndexed { k, c ->
+        val a = sin(t * 3.1f + k * 2.3f).coerceAtLeast(0f)
+        val r = 34f * a * a
+        if (r > 2f) {
+            glow(c.x, c.y, r, Color.White, a)
+            drawLine(Color.White.copy(alpha = a), Offset(c.x - r, c.y), Offset(c.x + r, c.y), 3f, StrokeCap.Round, blendMode = BlendMode.Plus)
+            drawLine(Color.White.copy(alpha = a), Offset(c.x, c.y - r), Offset(c.x, c.y + r), 3f, StrokeCap.Round, blendMode = BlendMode.Plus)
+        }
+    }
+}
+
+/** Barisan penonton tambahan yang menyambung poster sampai dasar layar. */
+private fun DrawScope.drawCrowdRows(row: ImageBitmap, t: Float, kick: Float, posterBottom: Float, s: Float) {
+    if (posterBottom >= size.height) return
+    drawRect(
+        Color(0xFF07012A), Offset(0f, posterBottom - 1f), Size(size.width, size.height - posterBottom + 1f),
+    )
+    var k = 0
+    var base = posterBottom + 84f * s
+    while (base < size.height + 190f * s && k < 10) {
+        val grow = 1.08f + (k % 3) * 0.08f
+        val w = size.width * grow
+        val h = row.height * w / row.width
+        val bounce = (kick * 12f + 6f * sin(t * 4f + k * 1.9f)) * s
+        val x = -(w - size.width) * ((k * 0.618f) % 1f) + sin(t * 1.2f + k) * 6f * s
+        val y = base - h - bounce
+
+        // Cahaya berwarna di sela barisan supaya terasa berlapis.
+        val glowColor = if (k % 2 == 0) Magenta else Cyan
+        val cx = size.width * (0.5f + 0.42f * sin(t * 0.8f + k * 2.1f))
+        glow(cx, y + h * 0.35f, size.width * 0.34f, glowColor, 0.20f + 0.14f * kick)
+
+        withTransform({ if (k % 2 == 0) scale(-1f, 1f, Offset(size.width / 2f, y)) }) {
+            drawImage(row, dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize(w.toInt(), h.toInt()))
+        }
+
+        // Stik cahaya yang diayun.
+        for (n in 0..1) {
+            val sx = size.width * ((k * 0.37f + n * 0.53f + 0.11f) % 1f)
+            val sy = y + h * 0.42f
+            val sway = 0.5f * sin(t * BPM / 60f * PI.toFloat() + k + n * 1.6f)
+            val len = 62f * s
+            val to = Offset(sx + sin(sway) * len, sy - cos(sway) * len)
+            val color = if ((k + n) % 2 == 0) Magenta else Cyan
+            drawLine(color.copy(alpha = 0.30f), Offset(sx, sy), to, 24f * s, StrokeCap.Round, blendMode = BlendMode.Plus)
+            drawLine(color.copy(alpha = 0.95f), Offset(sx, sy), to, 9f * s, StrokeCap.Round, blendMode = BlendMode.Plus)
+        }
+
+        base += 96f * s
+        k++
+    }
+}
+
+/** Equalizer (diagram batang) neon di dasar layar. */
+private fun DrawScope.drawEqualizer(t: Float, kick: Float, floor: Float) {
+    val count = 32
+    val step = size.width / count
+    val maxH = 66.dp.toPx()
+    val shadeTop = floor - maxH - 26.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Transparent, NightBase.copy(alpha = 0.92f)), shadeTop, floor),
+        Offset(0f, shadeTop), Size(size.width, size.height - shadeTop),
+    )
+    val bars = Brush.verticalGradient(listOf(Magenta, Violet, Cyan), floor - maxH, floor)
+
+    fun level(i: Int, at: Float): Float {
+        val wave = 0.5f + 0.3f * sin(at * (5f + i % 7) + i * 1.7f) + 0.2f * sin(at * 9.3f - i * 0.55f)
+        return 4.dp.toPx() + maxH * 0.92f * wave.coerceIn(0f, 1f) * (0.45f + 0.55f * homeBeatKick(at))
+    }
+
+    for (i in 0 until count) {
+        val x = i * step + step * 0.16f
+        val bw = step * 0.68f
+        val h = level(i, t)
+        drawRect(bars, Offset(x - bw * 0.25f, floor - h - 3.dp.toPx()), Size(bw * 1.5f, h + 3.dp.toPx()), alpha = 0.22f + 0.12f * kick)
+        drawRect(bars, Offset(x, floor - h), Size(bw, h))
+        // Penanda puncak yang turun perlahan.
+        var peak = h
+        for (j in 1..5) peak = max(peak, level(i, max(0f, t - j * 0.07f)) - j * 4.dp.toPx())
+        drawRect(Color.White, Offset(x, floor - peak - 5.dp.toPx()), Size(bw, 2.dp.toPx()), alpha = 0.85f)
     }
 }

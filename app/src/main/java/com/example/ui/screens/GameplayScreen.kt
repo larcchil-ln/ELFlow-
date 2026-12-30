@@ -361,7 +361,7 @@ fun GameplayScreen(
 
                             for (change in event.changes) {
                                 val pid = change.id
-                                val lane = ((change.position.x / width) * 3f).toInt().coerceIn(0, 2)
+                                val lane = ((change.position.x / width) * hud.lanes).toInt().coerceIn(0, hud.lanes - 1)
 
                                 when {
                                     change.pressed && !change.previousPressed -> {
@@ -400,7 +400,8 @@ fun GameplayScreen(
                     }
                 },
         ) {
-            FretboardCanvas(
+            if (hud.lanes == 4) com.example.ui.components.Fretboard4(hud, Modifier.fillMaxSize())
+            else FretboardCanvas(
                 hud = hud,
                 particles = particles,
                 timeSec = timeSec,

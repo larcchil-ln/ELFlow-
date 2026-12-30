@@ -75,6 +75,7 @@ data class SongChart(
     val bassEnvelope: FloatArray,
     val lightningTimesMs: LongArray = LongArray(0),
     val longSongWarning: Boolean = false,
+    val lanes: Int = 3,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -266,4 +267,6 @@ data class GameplayHudState(
     val reduceFlashes: Boolean = false,
     val rhythmTestMode: Boolean = false,
     val isTutorial: Boolean = false,
+    val lanes: Int = 3,
+    val laneHeld: Int = 0, // bit per lajur yang sedang ditekan
 )

@@ -127,7 +127,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var countdownJob: Job? = null
 
     private var mutableNotes: MutableList<ChartNote> = mutableListOf()
-    private val touchLaneHeldCount = IntArray(3)
+    private val touchLaneHeldCount = IntArray(4)
     private val clickedNoteIds = mutableSetOf<Int>()
     private var nextLightningIdx = 0
     private var lastLightningWallMs = 0L
@@ -436,7 +436,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _songError.value = null
         sfx.stopMenuAmbience()
         audioEngine.stop()
-        currentAnalyzed = AudioChartAnalyzer.createInteractiveTutorial(getApplication())
+        currentAnalyzed = AudioChartAnalyzer.createInteractiveTutorial(getApplication(), !isBlinkTrackingActive)
         startCountdown()
     }
 
@@ -520,6 +520,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             reduceFlashes = _reduceFlashes.value,
             rhythmTestMode = _rhythmTestMode.value,
             isTutorial = chart.isTutorial,
+            lanes = chart.lanes,
         )
     }
 
@@ -654,7 +655,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 for (i in mutableNotes.indices) {
                     val n = mutableNotes[i]
                     if (n.type == NoteType.HOLD && n.hitState == HitState.HOLDING) {
-                        val laneHeldByTouch = touchLaneHeldCount[n.lane.coerceIn(0, 2)] > 0
+                        val laneHeldByTouch = touchLaneHeldCount[n.lane.coerceIn(0, 3)] > 0
                         val laneHeldByBlink = blinkActive && frame.faceDetected && when (n.lane) {
                             0 -> frame.leftClosed
                             2 -> frame.rightClosed
@@ -779,23 +780,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Multi-touch lane press handler (0=Gold/Left, 1=Red/Center/Both, 2=Tosca/Right). */
     fun onLanePress(lane: Int) {
-        val idx = lane.coerceIn(0, 2)
+        val lanes = _hud.value.lanes
+        val idx = lane.coerceIn(0, lanes - 1)
         touchLaneHeldCount[idx]++
+        _hud.value = _hud.value.copy(laneHeld = _hud.value.laneHeld or (1 shl idx))
         if (_screen.value != AppScreen.PLAYING || _hud.value.paused) return
         val songMs = (audioEngine.currentSongTimeMs() - (storage.totalOffsetMs * audioEngine.speed).toLong()).coerceAtLeast(0L)
         val nowWall = System.currentTimeMillis()
         val inputType = when (idx) {
             0 -> NoteType.LEFT
-            2 -> NoteType.RIGHT
+            lanes - 1 -> NoteType.RIGHT
             else -> NoteType.BOTH
         }
-        handlePlayerInput(inputType, songMs, nowWall)
+        handlePlayerInput(inputType, songMs, nowWall, if (lanes == 4) idx else -1)
     }
 
     /** Multi-touch lane release handler. */
     fun onLaneRelease(lane: Int) {
-        val idx = lane.coerceIn(0, 2)
+        val idx = lane.coerceIn(0, 3)
         touchLaneHeldCount[idx] = (touchLaneHeldCount[idx] - 1).coerceAtLeast(0)
+        if (touchLaneHeldCount[idx] == 0) {
+            _hud.value = _hud.value.copy(laneHeld = _hud.value.laneHeld and (1 shl idx).inv())
+        }
     }
 
     /** Upward swipe anywhere on fretboard catches Firefly notes. */
@@ -824,7 +830,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sfx.playOverdrive()
     }
 
-    private fun handlePlayerInput(input: NoteType, songMs: Long, nowWall: Long) {
+    private fun handlePlayerInput(input: NoteType, songMs: Long, nowWall: Long, pressedLane: Int = -1) {
         when (input) {
             NoteType.LEFT -> hitFlashLeft = 1f
             NoteType.RIGHT -> hitFlashRight = 1f
@@ -853,7 +859,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val n = mutableNotes[i]
             if (n.hitState != HitState.PENDING) continue
             if (n.type == NoteType.DARK) continue
-            val matches = when (n.type) {
+            val matches = if (pressedLane >= 0) n.lane == pressedLane else when (n.type) {
                 NoteType.LEFT -> input == NoteType.LEFT
                 NoteType.RIGHT -> input == NoteType.RIGHT
                 NoteType.BOTH -> input == NoteType.BOTH
@@ -881,7 +887,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> Judgement.GOOD
         }
         lastNoteHitWallMs = nowWall
-        lastNoteHitLane = note.lane
+        lastNoteHitLane = note.lane // lajur terakhir
         guideMatchedFlash = 1f
 
         if (note.type == NoteType.HOLD && note.endTimeMs > note.timeMs + 220L) {

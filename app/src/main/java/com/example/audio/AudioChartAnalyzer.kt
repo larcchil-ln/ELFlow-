@@ -103,7 +103,7 @@ object AudioChartAnalyzer {
     /**
      * Synthesized 20-second interactive tutorial WAV played through Media3 ExoPlayer.
      */
-    fun createInteractiveTutorial(context: Context): AnalyzedAudio {
+    fun createInteractiveTutorial(context: Context, fourLanes: Boolean): AnalyzedAudio {
         val durationSec = 22.0
         val totalSamples = (TARGET_SAMPLE_RATE * durationSec).toInt()
         val pcm = FloatArray(totalSamples)
@@ -176,7 +176,8 @@ object AudioChartAnalyzer {
                 beatOffsetMs = 0L,
                 difficulty = Difficulty.SANTAI,
                 isTutorial = true,
-                notes = notes,
+                notes = if (fourLanes) toFourLanes(notes, 600.0) else notes,
+                lanes = if (fourLanes) 4 else 3,
                 bassEnvelope = bassEnvelope,
                 lightningTimesMs = longArrayOf(9000L, 16200L, 19600L),
             ),
@@ -807,11 +808,60 @@ object AudioChartAnalyzer {
             beatOffsetMs = beatOffsetMs,
             difficulty = difficulty,
             isTutorial = false,
-            notes = notes,
+            notes = if (isBlinkMode) notes else toFourLanes(notes, beatMs),
+            lanes = if (isBlinkMode) 3 else 4,
             bassEnvelope = computeBassEnvelope(pcm),
             lightningTimesMs = lightningList.toLongArray(),
             longSongWarning = longSongWarning,
         )
+    }
+
+    /**
+     * Susun ulang ke 4 lajur dengan pola frasa yang rapi (tangga, zig-zag, bolak-balik).
+     * Waktu not tidak diubah, jadi tetap menempel pada hentakan lagu. Akor maksimal 2 not.
+     */
+    private fun toFourLanes(source: List<ChartNote>, beatMs: Double): List<ChartNote> {
+        val patterns = listOf(
+            intArrayOf(0, 1, 2, 3), intArrayOf(3, 2, 1, 0), intArrayOf(1, 2, 1, 2),
+            intArrayOf(0, 2, 1, 3), intArrayOf(2, 3, 2, 1), intArrayOf(1, 0, 1, 2),
+        )
+        val pairs = listOf(0 to 1, 2 to 3, 1 to 2, 0 to 3)
+        val busyUntil = LongArray(4)
+        val out = mutableListOf<ChartNote>()
+        var phrase = -1
+        var step = 0
+        var chord = 0
+        var id = 1
+        source.groupBy { it.timeMs }.toSortedMap().forEach { (time, group) ->
+            val p = (time / (beatMs * 8)).toInt()
+            if (p != phrase) {
+                phrase = p
+                step = 0
+            }
+            val free = (0..3).filter { time >= busyUntil[it] + 80L }
+            if (free.isEmpty()) return@forEach
+            val lanes = if (group.size > 1 && free.size > 1) {
+                val (a, b) = pairs[chord++ % pairs.size]
+                if (a in free && b in free) listOf(a, b) else free.take(2)
+            } else {
+                val wanted = patterns[phrase % patterns.size][step++ % 4]
+                listOf(free.minByOrNull { abs(it - wanted) } ?: free.first())
+            }
+            val base = group.first()
+            val end = group.maxOf { it.endMs }
+            val hold = base.type == NoteType.HOLD
+            lanes.forEach { lane ->
+                val type = when {
+                    hold -> NoteType.HOLD
+                    lane == 0 -> NoteType.LEFT
+                    lane == 3 -> NoteType.RIGHT
+                    else -> NoteType.BOTH
+                }
+                out.add(ChartNote(id++, time, if (hold) end else time, type, lane))
+                if (hold) busyUntil[lane] = end
+            }
+        }
+        return out
     }
 
     private fun pickOnsetPeaks(flux: FloatArray, thresholdMult: Float, minGapFrames: Int): List<Int> {

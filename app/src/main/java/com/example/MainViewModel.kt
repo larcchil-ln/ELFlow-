@@ -209,7 +209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _soundEnabled.value = next
         storage.soundEnabled = next
         sfx.enabled = next
-        audioEngine.volume = if (next) 1f else 0f
+        audioEngine.volume = if (next) storage.musicVolume else 0f
         updateMenuAmbienceFor(_screen.value)
     }
 
@@ -319,7 +319,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _songError.value = null
     }
 
+    private val _history = MutableStateFlow(storage.loadHistory())
+    val history = _history.asStateFlow()
+
+    private val _volume = MutableStateFlow(storage.musicVolume)
+    val volume = _volume.asStateFlow()
+
+    fun setVolume(value: Float) {
+        storage.musicVolume = value
+        _volume.value = value
+        audioEngine.volume = if (_soundEnabled.value) value else 0f
+    }
+
     fun analyzeLocalAudio(uri: Uri) {
+        runCatching {
+            getApplication<Application>().contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
         _songError.value = null
         _analyzeProgress.value = 0.04f
         _analyzeStatus.value = "Membuka file audio lokal…"
@@ -342,6 +359,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             result.onSuccess { analyzed ->
                 currentAnalyzed = analyzed
+                storage.addHistory(analyzed.chart.title, uri.toString())
+                _history.value = storage.loadHistory()
                 if (analyzed.chart.longSongWarning) {
                     _songError.value = "Lagu lebih dari 10 menit — dianalisis bagian 11 menit pertama agar hemat memori."
                 }
@@ -376,7 +395,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val analyzed = currentAnalyzed ?: return
         _currentSongTitle.value = analyzed.chart.title
         audioEngine.loadUri(analyzed.playbackUri, analyzed.chart.durationMs)
-        audioEngine.volume = if (_soundEnabled.value) 1f else 0f
+        audioEngine.volume = if (_soundEnabled.value) storage.musicVolume else 0f
 
         resetGameplayMetrics(analyzed.chart)
         _screen.value = AppScreen.COUNTDOWN
@@ -444,7 +463,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val analyzed = currentAnalyzed ?: return
         sfx.stopMenuAmbience()
         _screen.value = AppScreen.PLAYING
-        lastFaceSeenMs = System.currentTimeMillis()
+        lastFaceSeenMs = System.currentTimeMillis() + 3000L // beri waktu kamera menyala
         audioEngine.playFromStart()
         startGameLoop(analyzed.chart)
     }
@@ -479,7 +498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 // Auto-pause when face disappears ONLY in pure KEDIP mode
-                if (_controlMode.value == ControlMode.KEDIP) {
+                if (_controlMode.value == ControlMode.KEDIP && _modelReady.value) {
                     if (frame.faceDetected) {
                         lastFaceSeenMs = nowWall
                         if (currentHud.faceLostPaused && currentHud.resumeCountdown == 0) {
@@ -799,7 +818,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (note.type == NoteType.HOLD && note.endTimeMs > note.timeMs + 220L) {
             mutableNotes[bestIdx] = note.copy(hitState = HitState.HOLDING)
             lastHoldTickWallMs = nowWall
-            sfx.playHit(judgement == Judgement.PERFECT)
         } else {
             mutableNotes[bestIdx] = note.copy(
                 hitState = if (judgement == Judgement.PERFECT) HitState.PERFECT else HitState.GOOD,
@@ -822,7 +840,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 screenShake = if (_reduceFlashes.value) 0f else {
                     if (type == NoteType.BOTH || type == NoteType.FIREFLY) 0.52f else 0.22f
                 }
-                sfx.playHit(perfect = true)
             }
             Judgement.GOOD -> {
                 goodCount++
@@ -830,7 +847,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 maxCombo = maxOf(maxCombo, combo)
                 score += (judgement.points * diffMult * overdriveMult).roundToInt()
                 overdriveMeter = (overdriveMeter + 0.045f).coerceAtMost(1f)
-                sfx.playHit(perfect = false)
             }
             Judgement.MISS -> {
                 missCount++

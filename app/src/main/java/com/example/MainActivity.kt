@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.runtime.collectAsState
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -242,6 +243,8 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         reduceFlashes = reduceFlashes,
                         rhythmTestMode = rhythmTestMode,
                         records = records,
+                        history = viewModel.history.collectAsState().value,
+                        onPlayHistory = { viewModel.analyzeLocalAudio(android.net.Uri.parse(it)) },
                         errorMessage = songError,
                         onSelectControlMode = { mode ->
                             viewModel.setControlMode(mode)
@@ -284,6 +287,9 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         onResume = viewModel::resumeGame,
                         onRestart = viewModel::replayCurrentSong,
                         onExitHome = viewModel::goTitle,
+                        volume = viewModel.volume.collectAsState().value,
+                        onVolume = viewModel::setVolume,
+                        onChooseSong = viewModel::openSongSelect,
                     )
 
                     AppScreen.RESULTS -> {

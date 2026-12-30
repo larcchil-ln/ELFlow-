@@ -98,6 +98,8 @@ fun SongSelectScreen(
     onClearError: () -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit,
+    history: List<Pair<String, String>> = emptyList(),
+    onPlayHistory: (String) -> Unit = {},
 ) {
     val isBlinkActive = controlMode == ControlMode.KEDIP || blinkInTouchMode
 
@@ -295,6 +297,26 @@ fun SongSelectScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            if (history.isNotEmpty()) {
+                Text(
+                    text = "Riwayat Lagu (ketuk untuk main lagi)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = LampYellowLight,
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
+                )
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(history.size) { i ->
+                        androidx.compose.material3.AssistChip(
+                            onClick = { onPlayHistory(history[i].second) },
+                            label = { Text(history[i].first, color = WarmWhite, maxLines = 1) },
+                        )
+                    }
+                }
             }
 
             // Records list

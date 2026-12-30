@@ -61,6 +61,24 @@ class LocalGameStorage(context: Context) {
     val totalOffsetMs: Int
         get() = latencyOffsetMs + manualOffsetMs
 
+    var musicVolume: Float
+        get() = prefs.getFloat("music_volume", 1f)
+        set(value) = prefs.edit().putFloat("music_volume", value.coerceIn(0f, 1f)).apply()
+
+    /** Riwayat lagu: judul ke URI, terbaru di depan. */
+    fun loadHistory(): List<Pair<String, String>> = runCatching {
+        val arr = JSONArray(prefs.getString("song_history", "[]"))
+        List(arr.length()) { arr.getJSONObject(it).let { o -> o.getString("t") to o.getString("u") } }
+    }.getOrElse { emptyList() }
+
+    fun addHistory(title: String, uri: String) {
+        val arr = JSONArray()
+        (listOf(title to uri) + loadHistory().filter { it.second != uri }).take(20).forEach {
+            arr.put(JSONObject().put("t", it.first).put("u", it.second))
+        }
+        prefs.edit().putString("song_history", arr.toString()).apply()
+    }
+
     fun loadCalibration(): EyeCalibration {
         val raw = prefs.getString(KEY_CALIBRATION, null) ?: return EyeCalibration()
         return runCatching {

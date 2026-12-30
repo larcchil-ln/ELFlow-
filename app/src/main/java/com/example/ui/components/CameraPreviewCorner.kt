@@ -45,6 +45,7 @@ fun CameraTrackingView(
     modifier: Modifier = Modifier,
     cornerRadiusDp: Int = 18,
     showLandmarks: Boolean = true,
+    showPreview: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -88,12 +89,11 @@ fun CameraTrackingView(
                     }
 
                 provider.unbindAll()
-                provider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_FRONT_CAMERA,
-                    preview,
-                    analysis,
-                )
+                if (showPreview) {
+                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+                } else {
+                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                }
             }
         }
         cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
@@ -103,6 +103,8 @@ fun CameraTrackingView(
             executor.shutdown()
         }
     }
+
+    if (!showPreview) return
 
     val shape = RoundedCornerShape(cornerRadiusDp.dp)
     val borderColor = when {

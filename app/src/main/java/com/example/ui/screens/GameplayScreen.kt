@@ -154,7 +154,11 @@ fun GameplayScreen(
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onExitHome: () -> Unit,
+    volume: Float = 1f,
+    onVolume: (Float) -> Unit = {},
+    onChooseSong: () -> Unit = {},
 ) {
+    var showPauseSettings by remember(hud.paused) { androidx.compose.runtime.mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     var timeSec by remember { mutableFloatStateOf(0f) }
     val particles = remember { mutableStateListOf<SparkParticle>() }
@@ -558,8 +562,7 @@ fun GameplayScreen(
                         eyeEngine = eyeEngine,
                         eyeFrame = eyeFrame,
                         cornerRadiusDp = 12,
-                        showLandmarks = true,
-                        modifier = Modifier.size(width = 64.dp, height = 82.dp),
+                        showPreview = false,
                     )
                 }
             }
@@ -631,6 +634,22 @@ fun GameplayScreen(
                         }
                     }
 
+                    if (showPauseSettings) {
+                        Text("Volume ${(volume * 100).toInt()}%", color = WarmWhite)
+                        androidx.compose.material3.Slider(value = volume, onValueChange = onVolume)
+                        Text("Tentang", color = LampYellow, style = MaterialTheme.typography.titleMedium)
+                        Text("its your oel", color = SoftBlueGrey)
+                        GlossyButton(
+                            text = "PILIH LAGU",
+                            onClick = onChooseSong,
+                            variant = GlossyVariant.GOLD,
+                            icon = ELFlowIconType.SONG,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        androidx.compose.material3.TextButton(onClick = { showPauseSettings = false }) {
+                            Text("Kembali", color = WarmWhite)
+                        }
+                    } else {
                     GlossyButton(
                         text = "LANJUT",
                         onClick = onResume,
@@ -655,6 +674,10 @@ fun GameplayScreen(
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "exit_home_button",
                     )
+                    androidx.compose.material3.TextButton(onClick = { showPauseSettings = true }) {
+                        Text("PENGATURAN", color = WarmWhite)
+                    }
+                    }
                 }
             }
         }

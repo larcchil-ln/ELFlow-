@@ -21,6 +21,8 @@ jobs:
           test -n "$KEYSTORE_BASE64" || { echo "Secret KEYSTORE_BASE64 belum diisi"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           printf '\n-dontwarn javax.annotation.processing.**\n-dontwarn javax.lang.model.**\n-dontwarn com.google.auto.value.**\n' >> app/proguard-rules.pro
+          sed -i '/^ *ndk {/,/^ *}/d' app/build.gradle.kts
+          printf '\nandroid { splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a"); isUniversalApk = false } } }\n' >> app/build.gradle.kts
           printf '\nandroid { packaging { jniLibs { useLegacyPackaging = true } } }\n' >> app/build.gradle.kts
       - name: Build APK rilis
         env:

@@ -145,6 +145,7 @@ class LocalGameStorage(context: Context) {
                             perfect = o.optInt("perfect"),
                             good = o.optInt("good"),
                             miss = o.optInt("miss"),
+                            great = o.optInt("great"),
                             playCount = o.optInt("playCount"),
                             recent = o.optJSONArray("recent")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(),
                         ),
@@ -166,6 +167,7 @@ class LocalGameStorage(context: Context) {
         perfect: Int,
         good: Int,
         miss: Int,
+        great: Int,
     ): Boolean {
         val current = loadRecords().toMutableList()
         val idx = current.indexOfFirst { it.songKey == songKey && it.difficulty == difficulty.name }
@@ -183,6 +185,7 @@ class LocalGameStorage(context: Context) {
                 perfect = if (better) perfect else existing.perfect,
                 good = if (better) good else existing.good,
                 miss = if (better) miss else existing.miss,
+                great = if (better) great else existing.great,
                 playCount = existing.playCount + 1,
                 recent = (existing.recent + score).takeLast(8),
             )
@@ -203,6 +206,7 @@ class LocalGameStorage(context: Context) {
                     perfect = perfect,
                     good = good,
                     miss = miss,
+                    great = great,
                     playCount = 1,
                     recent = listOf(score),
                 ),
@@ -227,6 +231,7 @@ class LocalGameStorage(context: Context) {
                     put("perfect", r.perfect)
                     put("good", r.good)
                     put("miss", r.miss)
+                    put("great", r.great)
                     put("playCount", r.playCount)
                     put("recent", JSONArray(r.recent))
                 },

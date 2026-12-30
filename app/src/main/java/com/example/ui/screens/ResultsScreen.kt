@@ -184,6 +184,7 @@ fun ResultsScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         StatCell("Pas", "${result.perfectCount}", LampYellowLight)
+                        StatCell("Hebat", "${result.greatCount}", LampYellow)
                         StatCell("Bagus", "${result.goodCount}", Tosca)
                         StatCell("Luput", "${result.missCount}", Coral)
                     }

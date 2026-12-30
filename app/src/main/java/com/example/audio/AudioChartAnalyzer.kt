@@ -481,6 +481,7 @@ object AudioChartAnalyzer {
             Difficulty.SANTAI -> 18
             Difficulty.NORMAL -> 12
             Difficulty.GILA -> 8
+            Difficulty.EXPERT -> 6
         }
         val bassPeakFrames = pickOnsetPeaks(bassFlux, thresholdMult = 1.40f, minGapFrames = minPeakFrames)
         val midPeakFrames = pickOnsetPeaks(midFlux, thresholdMult = 1.46f, minGapFrames = minPeakFrames)
@@ -492,7 +493,7 @@ object AudioChartAnalyzer {
         val subdivMs = when (difficulty) {
             Difficulty.SANTAI -> beatMs
             Difficulty.NORMAL -> beatMs / 2.0
-            Difficulty.GILA -> beatMs / 4.0
+            Difficulty.GILA, Difficulty.EXPERT -> beatMs / 4.0
         }
 
         val avgSongEnergy = frameEnergy.average().toFloat().coerceAtLeast(0.01f)
@@ -589,6 +590,14 @@ object AudioChartAnalyzer {
         var lastHoldEndByLane = LongArray(3) { -1L }
         var noteId = 1
         var countSinceFirefly = 0
+        var countSinceChord = 0
+        var chordIndex = 0
+        val dense = difficulty == Difficulty.GILA || difficulty == Difficulty.EXPERT
+        val chordEvery = when (difficulty) {
+            Difficulty.EXPERT -> 5
+            Difficulty.GILA -> 7
+            else -> 12
+        }
 
         for (cand in candidates) {
             if (cand.timeMs < 600L || cand.timeMs > durationMs - 800L) continue
@@ -603,7 +612,7 @@ object AudioChartAnalyzer {
                 cand.sectionLoudness < 0.58f -> 0.18f
                 else -> 0.12f
             }
-            if (strength < sectionMinStrength && difficulty != Difficulty.GILA) continue
+            if (strength < sectionMinStrength && !dense) continue
 
             // Respect minimum gap (Santai 600ms, Normal 400ms, Gila 250ms touch / 350ms blink)
             if (cand.timeMs - lastNoteStartMs < minGapMs) continue
@@ -612,9 +621,19 @@ object AudioChartAnalyzer {
             val freeLanes = (0..2).filter { cand.timeMs >= lastHoldEndByLane[it] - 40L }
             if (freeLanes.isEmpty()) continue
             val holding = freeLanes.size < 3
-            if (holding && difficulty != Difficulty.GILA) continue
+            if (holding && !dense) continue
 
             countSinceFirefly++
+            countSinceChord++
+
+            // Chord: Normal dua sisi, Gila semua pasangan, Expert bisa tiga lajur di aksen terkuat
+            val chordLanes = when {
+                difficulty == Difficulty.EXPERT && strength > 0.75f -> listOf(0, 1, 2)
+                dense -> listOf(listOf(0, 2), listOf(0, 1), listOf(1, 2))[chordIndex % 3]
+                else -> listOf(0, 2)
+            }
+            val chordReady = !holding && difficulty.allowDoubles && countSinceChord >= chordEvery &&
+                nb > 0.50f && nm > 0.45f && cand.sectionLoudness > 0.45f
             val canHold = !holding && cand.holdDurationMs >= 420L &&
                 (difficulty != Difficulty.SANTAI || noteId % 5 == 0)
 
@@ -629,18 +648,24 @@ object AudioChartAnalyzer {
                     endMs = cand.timeMs
                     countSinceFirefly = 0
                 }
-                !holding && noteId % 8 == 0 && difficulty.allowDoubles && nb > 0.52f && nm > 0.50f && cand.sectionLoudness > 0.45f -> {
-                    // Double / Chord note on strong chorus accents (never in Santai!)
-                    if (difficulty == Difficulty.GILA && !isBlinkMode && freeLanes.contains(0) && freeLanes.contains(2)) {
-                        notes.add(ChartNote(noteId++, cand.timeMs, cand.timeMs, NoteType.LEFT, 0))
-                        notes.add(ChartNote(noteId++, cand.timeMs, cand.timeMs, NoteType.RIGHT, 2))
+                chordReady -> {
+                    countSinceChord = 0
+                    chordIndex++
+                    if (!isBlinkMode) {
+                        for (l in chordLanes) {
+                            val laneType = when (l) {
+                                0 -> NoteType.LEFT
+                                2 -> NoteType.RIGHT
+                                else -> NoteType.BOTH
+                            }
+                            notes.add(ChartNote(noteId++, cand.timeMs, cand.timeMs, laneType, l))
+                        }
                         lastNoteStartMs = cand.timeMs
                         continue
-                    } else {
-                        type = NoteType.BOTH
-                        lane = 1
-                        endMs = cand.timeMs
                     }
+                    type = NoteType.BOTH
+                    lane = 1
+                    endMs = cand.timeMs
                 }
                 canHold -> {
                     val preferredLane = if (nb >= nm) 0 else 2

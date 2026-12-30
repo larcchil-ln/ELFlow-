@@ -328,7 +328,7 @@ fun GameplayScreen(
         ) {
             Text(songTitle, color = WarmWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text("${clock(hud.songTimeMs)} / ${clock(hud.durationMs)}", color = SoftBlueGrey, fontSize = 11.sp)
+            Text("${clock(hud.songTimeMs)} / ${clock(hud.durationMs)}   skor x${com.example.model.comboMultiplier(hud.combo)}", color = SoftBlueGrey, fontSize = 11.sp)
             androidx.compose.material3.LinearProgressIndicator(
                 progress = { (hud.songTimeMs.toFloat() / hud.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(3.dp),
@@ -999,6 +999,20 @@ private fun FretboardCanvas(
                 )
             }
         }
+
+        // Penghubung chord: not yang harus ditekan bersamaan
+        hud.notes.filter { it.hitState == HitState.PENDING && it.type != NoteType.DARK }
+            .groupBy { it.timeMs }
+            .forEach { (time, group) ->
+                val lin = 1f - ((time - songMs) / LOOKAHEAD_MS)
+                if (group.size > 1 && lin in 0f..1.1f) {
+                    val p = persp(lin)
+                    val from = Offset(lerpX(stringCenters[group.minOf { it.lane }.coerceIn(0, 2)], p), yForP(p))
+                    val to = Offset(lerpX(stringCenters[group.maxOf { it.lane }.coerceIn(0, 2)], p), yForP(p))
+                    drawLine(Color(0xFF7FB2FF).copy(alpha = 0.45f), from, to, (6f + 14f * p) * 1.8f, StrokeCap.Round)
+                    drawLine(Color.White, from, to, 3f + 5f * p, StrokeCap.Round)
+                }
+            }
 
         // 7. Thick 3D Cylindrical Puck Notes sorted back-to-front
         for (n in hud.notes) {

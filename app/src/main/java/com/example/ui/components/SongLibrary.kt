@@ -156,15 +156,15 @@ private fun RecordStats(r: SongRecord) {
             StatLine("Terakhir main", DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.lastPlayedMs)), WarmWhite)
         }
 
-        val total = r.perfect + r.good + r.miss
+        val total = r.perfect + r.great + r.good + r.miss
         if (total > 0) {
             Text("Ketukan di permainan terbaik", color = SoftBlueGrey, style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape)) {
-                listOf(r.perfect to LampYellow, r.good to Tosca, r.miss to BloodRed).forEach { (n, c) ->
+                listOf(r.perfect to LampYellow, r.great to LampYellowLight, r.good to Tosca, r.miss to BloodRed).forEach { (n, c) ->
                     if (n > 0) Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(c))
                 }
             }
-            Text("Pas ${r.perfect}, bagus ${r.good}, terlewat ${r.miss}", color = WarmWhite, style = MaterialTheme.typography.labelSmall)
+            Text("Pas ${r.perfect}, hebat ${r.great}, bagus ${r.good}, terlewat ${r.miss}", color = WarmWhite, style = MaterialTheme.typography.labelSmall)
         } else {
             Text("Rincian ketukan muncul setelah kamu memecahkan rekor ini.", color = MutedSlate, style = MaterialTheme.typography.labelSmall)
         }

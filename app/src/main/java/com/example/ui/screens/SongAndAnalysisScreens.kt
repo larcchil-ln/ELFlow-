@@ -212,6 +212,7 @@ fun SongSelectScreen(
                                 Difficulty.SANTAI -> Tosca
                                 Difficulty.NORMAL -> LampYellow
                                 Difficulty.GILA -> Coral
+                                Difficulty.EXPERT -> Color(0xFFE0218A)
                             }
                             val gapMs = if (isBlinkActive) diff.minGapBlinkMs else diff.minGapTouchMs
                             Column(

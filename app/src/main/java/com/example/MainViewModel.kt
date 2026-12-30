@@ -23,6 +23,9 @@ import com.example.model.Judgement
 import com.example.model.NoteType
 import com.example.model.SongChart
 import com.example.model.SongRecord
+import com.example.model.TimingWindows
+import com.example.model.accuracyPercent
+import com.example.model.comboMultiplier
 import com.example.vision.EyeTrackingEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -154,6 +157,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var maxCombo = 0
     private var perfectCount = 0
     private var goodCount = 0
+    private var greatCount = 0
+    /** Penilaian awal not panjang, dipakai saat ekornya selesai. */
+    private val holdStarts = mutableMapOf<Int, Judgement>()
     private var missCount = 0
     private var overdriveMeter = 0f
 
@@ -452,6 +458,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         maxCombo = 0
         perfectCount = 0
         goodCount = 0
+        greatCount = 0
+        holdStarts.clear()
         missCount = 0
         overdriveMeter = 0f
         overdriveEndMs = 0L
@@ -626,7 +634,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                         if (songMs >= n.endTimeMs - 85L) {
                             mutableNotes[i] = n.copy(hitState = HitState.PERFECT)
-                            registerJudgement(Judgement.PERFECT, n.lane, n.type, nowWall)
+                            registerJudgement(holdStarts[n.id] ?: Judgement.PERFECT, n.lane, n.type, nowWall)
                         } else if (!held && songMs > n.timeMs + 220L && nowWall > holdGraceUntilWall) {
                             // Released too early -> dim & break the tail!
                             mutableNotes[i] = n.copy(hitState = HitState.BROKEN_HOLD)
@@ -646,7 +654,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if (n.type == NoteType.DARK && songMs > n.endTimeMs) {
                             mutableNotes[i] = n.copy(hitState = HitState.PERFECT)
                             registerJudgement(Judgement.PERFECT, n.lane, n.type, nowWall)
-                        } else if (n.type != NoteType.DARK && songMs > n.timeMs + 195L) {
+                        } else if (n.type != NoteType.DARK && songMs > n.timeMs + goodWindowMs()) {
                             mutableNotes[i] = n.copy(hitState = HitState.MISS)
                             registerJudgement(Judgement.MISS, n.lane, n.type, nowWall)
                         }
@@ -660,11 +668,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val odRemSec = if (overdriveActive) ((overdriveEndMs - nowWall) / 1000f).coerceAtLeast(0f) else 0f
 
                 val totalCount = mutableNotes.size.coerceAtLeast(1)
-                val litScore = perfectCount + goodCount * 0.65f
+                val litScore = perfectCount + greatCount * 0.85f + goodCount * 0.65f
                 val cityProgress = (litScore / totalCount).coerceIn(0f, 1f)
 
-                val totalJudged = (perfectCount + goodCount + missCount).coerceAtLeast(1)
-                val accuracy = (((perfectCount + goodCount * 0.55f) / totalJudged) * 100f).roundToInt().coerceIn(0, 100)
+                val accuracy = accuracyPercent(perfectCount, greatCount, goodCount, missCount)
 
                 val envIdx = ((songMs / 50L).toInt()).coerceIn(0, chart.bassEnvelope.lastIndex)
                 val bassPulse = chart.bassEnvelope[envIdx]
@@ -827,7 +834,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (!matches) continue
             val absDt = abs(songMs - n.timeMs)
-            if (absDt <= 190L && absDt < bestAbsDelta) {
+            if (absDt <= goodWindowMs() && absDt < bestAbsDelta) {
                 bestAbsDelta = absDt
                 bestIdx = i
             }
@@ -836,13 +843,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (bestIdx < 0) return
 
         val note = mutableNotes[bestIdx]
-        val judgement = if (bestAbsDelta <= 92L) Judgement.PERFECT else Judgement.GOOD
+        val scale = if (isBlinkTrackingActive) TimingWindows.BLINK_SCALE else 1f
+        val judgement = when {
+            bestAbsDelta <= TimingWindows.PERFECT * scale -> Judgement.PERFECT
+            bestAbsDelta <= TimingWindows.GREAT * scale -> Judgement.GREAT
+            else -> Judgement.GOOD
+        }
         lastNoteHitWallMs = nowWall
         lastNoteHitLane = note.lane
         guideMatchedFlash = 1f
 
         if (note.type == NoteType.HOLD && note.endTimeMs > note.timeMs + 220L) {
             mutableNotes[bestIdx] = note.copy(hitState = HitState.HOLDING)
+            holdStarts[note.id] = judgement
             lastHoldTickWallMs = nowWall
         } else {
             mutableNotes[bestIdx] = note.copy(
@@ -858,6 +871,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun goodWindowMs(): Long =
+        (TimingWindows.GOOD * if (isBlinkTrackingActive) TimingWindows.BLINK_SCALE else 1f).toLong()
+
     private fun registerJudgement(judgement: Judgement, lane: Int, type: NoteType, nowWall: Long, timing: String = "") {
         val overdriveMult = if (nowWall < overdriveEndMs) 2f else 1f
         val diffMult = currentAnalyzed?.chart?.difficulty?.scoreMultiplier ?: 1f
@@ -867,17 +883,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 perfectCount++
                 combo++
                 maxCombo = maxOf(maxCombo, combo)
-                score += (judgement.points * diffMult * overdriveMult).roundToInt()
+                score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
                 overdriveMeter = (overdriveMeter + 0.085f).coerceAtMost(1f)
                 screenShake = if (_reduceFlashes.value) 0f else {
                     if (type == NoteType.BOTH || type == NoteType.FIREFLY) 0.52f else 0.22f
                 }
             }
+            Judgement.GREAT -> {
+                greatCount++
+                combo++
+                maxCombo = maxOf(maxCombo, combo)
+                score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
+                overdriveMeter = (overdriveMeter + 0.065f).coerceAtMost(1f)
+            }
             Judgement.GOOD -> {
                 goodCount++
                 combo++
                 maxCombo = maxOf(maxCombo, combo)
-                score += (judgement.points * diffMult * overdriveMult).roundToInt()
+                score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
                 overdriveMeter = (overdriveMeter + 0.045f).coerceAtMost(1f)
             }
             Judgement.MISS -> {
@@ -888,6 +911,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val label = when (judgement) {
             Judgement.PERFECT -> if (type == NoteType.HOLD) "MEMBARA!" else "PAS!"
+            Judgement.GREAT -> "HEBAT!"
             Judgement.GOOD -> "BAGUS!"
             Judgement.MISS -> "TERLEWAT"
         }
@@ -903,8 +927,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun finishSong(chart: SongChart) {
         stopGameplay()
-        val total = (perfectCount + goodCount + missCount).coerceAtLeast(1)
-        val accuracy = (((perfectCount + goodCount * 0.55f) / total) * 100f).roundToInt().coerceIn(0, 100)
+        val total = (perfectCount + greatCount + goodCount + missCount).coerceAtLeast(1)
+        val accuracy = accuracyPercent(perfectCount, greatCount, goodCount, missCount)
         val grade = when {
             accuracy >= 94 -> "S"
             accuracy >= 82 -> "A"
@@ -912,7 +936,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             accuracy >= 50 -> "C"
             else -> "D"
         }
-        val cityLightPct = (((perfectCount + goodCount * 0.65f) / total) * 100f).roundToInt().coerceIn(0, 100)
+        val cityLightPct = (((perfectCount + greatCount * 0.85f + goodCount * 0.65f) / total) * 100f).roundToInt().coerceIn(0, 100)
 
         val isNewRecord = if (chart.isTutorial) {
             storage.hasCompletedTutorial = true
@@ -929,6 +953,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 offsetMs = storage.totalOffsetMs,
                 perfect = perfectCount,
                 good = goodCount,
+                great = greatCount,
                 miss = missCount,
             )
             _records.value = storage.loadRecords()
@@ -945,6 +970,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             grade = grade,
             perfectCount = perfectCount,
             goodCount = goodCount,
+            greatCount = greatCount,
             missCount = missCount,
             cityLightPct = cityLightPct,
             isNewRecord = isNewRecord,

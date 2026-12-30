@@ -31,6 +31,7 @@ enum class Difficulty(
     SANTAI("Santai", 600L, 600L, false, 1800L, 1.0f),
     NORMAL("Normal", 400L, 400L, true, 2000L, 1.25f),
     GILA("Gila", 250L, 350L, true, 2000L, 1.6f),
+    EXPERT("Expert", 170L, 350L, true, 2000L, 2.0f),
 }
 
 enum class NoteType(val label: String) {
@@ -127,8 +128,30 @@ data class EyeFrame(
 
 enum class Judgement(val label: String, val points: Int) {
     PERFECT("PAS!", 300),
+    GREAT("HEBAT!", 220),
     GOOD("BAGUS!", 150),
     MISS("TERLEWAT", 0),
+}
+
+/** Jendela penilaian (ms). Mode kedip diberi kelonggaran karena deteksi kamera lebih lambat. */
+object TimingWindows {
+    const val PERFECT = 45L
+    const val GREAT = 90L
+    const val GOOD = 140L
+    const val BLINK_SCALE = 1.5f
+}
+
+/** Pengali skor dari combo, dibatasi x4. */
+fun comboMultiplier(combo: Int): Int = when {
+    combo >= 50 -> 4
+    combo >= 25 -> 3
+    combo >= 10 -> 2
+    else -> 1
+}
+
+fun accuracyPercent(perfect: Int, great: Int, good: Int, miss: Int): Int {
+    val total = (perfect + great + good + miss).coerceAtLeast(1)
+    return ((perfect + great * 0.8f + good * 0.55f) / total * 100f + 0.5f).toInt().coerceIn(0, 100)
 }
 
 @Immutable
@@ -147,6 +170,7 @@ data class SongRecord(
     val miss: Int = 0,
     val playCount: Int = 0,
     val recent: List<Int> = emptyList(),
+    val great: Int = 0,
 )
 
 @Immutable
@@ -164,6 +188,7 @@ data class GameResult(
     val cityLightPct: Int,
     val isNewRecord: Boolean,
     val isTutorial: Boolean,
+    val greatCount: Int = 0,
 )
 
 @Immutable

@@ -3,12 +3,23 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Terapkan perbaikan kode (jika ada)
+        run: |
+          if [ -f perbaikan.patch ]; then
+            git apply perbaikan.patch
+            git rm -q perbaikan.patch
+            git add app
+            git -c user.name=actions -c user.email=actions@github.com commit -qm "Terapkan perbaikan ELFlow"
+            git push
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

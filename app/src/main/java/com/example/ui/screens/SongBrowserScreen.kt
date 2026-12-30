@@ -30,6 +30,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.Difficulty
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import com.example.model.SongRecord
+import com.example.ui.components.ELFlowIconType
+import com.example.ui.components.GlossyButton
+import com.example.ui.components.GlossyIconButton
+import com.example.ui.components.GlossyVariant
+import com.example.ui.components.LocalButtonClickSfx
+import com.example.ui.components.MetalStormStageCanvas
+import com.example.ui.components.RecordStats
+import com.example.ui.components.gradeColor
+import com.example.ui.components.uriFor
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -133,6 +147,13 @@ private fun loadCover(c: Context, uri: String): ImageBitmap? {
     }
 }
 
+private enum class SongTab(val label: String, val icon: ImageVector, val accent: Color) {
+    SONG("Song", Icons.Rounded.MusicNote, LampYellow),
+    REKOR("Rekor", Icons.Rounded.EmojiEvents, Coral),
+    TERBARU("Terbaru", Icons.Rounded.NewReleases, Tosca),
+    RIWAYAT("Riwayat", Icons.Rounded.History, LightningBlue),
+}
+
 @Composable
 fun SongBrowserScreen(
     difficulty: Difficulty,
@@ -140,17 +161,22 @@ fun SongBrowserScreen(
     onPlay: (Uri) -> Unit,
     errorMessage: String?,
     onBack: () -> Unit,
-    onMore: () -> Unit,
+    records: List<SongRecord>,
+    history: List<Pair<String, String>>,
+    onStartTutorial: () -> Unit,
+    reduceFlashes: Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tracks by remember { mutableStateOf(load(context)) }
     var favorites by remember { mutableStateOf(prefs(context).getStringSet("fav", emptySet()).orEmpty().toSet()) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableStateOf(SongTab.SONG) }
+    var onlyFavorite by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<String?>(null) }
+    var detail by remember { mutableStateOf<SongRecord?>(null) }
 
     fun add(source: () -> List<Uri>) {
         scope.launch {
@@ -173,112 +199,229 @@ fun SongBrowserScreen(
         if (uris.isNotEmpty()) add { uris }
     }
 
-    val shown = tracks
-        .filter { tab != 1 || it.uri in favorites }
-        .filter { query.isBlank() || "${it.title} ${it.artist}".contains(query, ignoreCase = true) }
-        .let { list -> if (tab == 2) list.sortedByDescending { it.addedAt } else list.sortedBy { it.title.lowercase() } }
+    fun matches(text: String) = query.isBlank() || text.contains(query, ignoreCase = true)
+    fun favoriteOk(uri: String?) = !onlyFavorite || uri in favorites
 
-    Column(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(SkyHorizonGlow, InkNight, DeepAbyss)))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Kembali", tint = WarmWhite) }
-            Text("PILIH LAGU", Modifier.weight(1f).wrapContentWidth(), color = WarmWhite, style = MaterialTheme.typography.titleLarge)
-            IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Rounded.Search, "Cari", tint = WarmWhite) }
-        }
-        if (searching) {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Judul atau artis") })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Semua", "♥ Favorit", "Terbaru").forEachIndexed { i, label ->
-                Pill(label, tab == i, Modifier.weight(1f)) { tab = i }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Difficulty.values().forEach { d -> Pill(d.label, d == difficulty, Modifier.weight(1f)) { onDifficulty(d) } }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("+ Folder", false, Modifier.weight(1f)) { if (!scanning) folderPicker.launch(null) }
-            Pill("+ Lagu", false, Modifier.weight(1f)) { if (!scanning) filePicker.launch(arrayOf("audio/*", "application/ogg")) }
-            Pill("Lainnya", false, Modifier.weight(1f), onMore)
-        }
-        if (errorMessage != null) Text(errorMessage, color = Coral, style = MaterialTheme.typography.labelMedium)
-        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Tosca)
+    val byUri = tracks.associateBy { it.uri }
+    val shown = when (tab) {
+        SongTab.SONG -> tracks.sortedBy { it.title.lowercase() }
+        SongTab.TERBARU -> tracks.sortedByDescending { it.addedAt }
+        SongTab.RIWAYAT -> history.map { (title, uri) -> byUri[uri] ?: Track(uri, title, "Pernah dimainkan", 0L, 0L) }
+        SongTab.REKOR -> emptyList()
+    }.filter { favoriteOk(it.uri) && matches("${it.title} ${it.artist}") }
+    val shownRecords = if (tab != SongTab.REKOR) emptyList() else
+        records.filter { favoriteOk(uriFor(it, history)) && matches(it.title) }
 
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (shown.isEmpty() && !scanning) {
-                item { Text("Belum ada lagu di sini. Tambahkan lewat + Folder atau + Lagu.", color = SoftBlueGrey) }
-            }
-            items(shown, key = { it.uri }) { t ->
-                TrackCard(
-                    t, selected == t.uri, t.uri in favorites,
-                    onSelect = { selected = t.uri },
-                    onFavorite = {
-                        favorites = if (t.uri in favorites) favorites - t.uri else favorites + t.uri
-                        prefs(context).edit().putStringSet("fav", favorites).apply()
-                    },
-                    onPlay = { onPlay(Uri.parse(t.uri)) },
+    Box(Modifier.fillMaxSize()) {
+        MetalStormStageCanvas(
+            cityLightProgress = 0.48f, bassPulse = 0.2f, combo = 0, overdriveActive = false,
+            lightningStrength = 0f, lightningSeed = 1, reduceFlashes = reduceFlashes,
+            headParallaxX = 0f, headParallaxY = 0f, timeSec = 2.4f, fretboardHorizonYFrac = 0.72f,
+            showFlamesAtBottom = false, showBandAndCrowd = false, rainIntensity = 0.5f,
+        )
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GlossyIconButton(ELFlowIconType.BACK, "Kembali", onBack, testTag = "songs_back_button")
+                Text(
+                    "PILIH LAGU", Modifier.weight(1f).wrapContentWidth(), color = WarmWhite,
+                    style = MaterialTheme.typography.headlineLarge,
                 )
+                IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Rounded.Search, "Cari", tint = WarmWhite) }
             }
+            if (searching) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Judul atau artis") })
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SongTab.entries.forEach { t -> ArcadeTab(t, t == tab, Modifier.weight(1f)) { tab = t } }
+            }
+
+            val panel = CutCornerShape(topStart = 24.dp, bottomEnd = 24.dp)
+            Column(
+                Modifier.weight(1f).fillMaxWidth().clip(panel).background(SurfacePoster.copy(alpha = 0.9f))
+                    .border(2.dp, tab.accent, panel).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tab.label, Modifier.weight(1f).padding(start = 8.dp), color = tab.accent, style = MaterialTheme.typography.headlineMedium)
+                    ToolButton(
+                        if (onlyFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        "Lagu favorit saja", onlyFavorite,
+                    ) { onlyFavorite = !onlyFavorite }
+                    ToolButton(Icons.Rounded.CreateNewFolder, "Tambah folder", false) { if (!scanning) folderPicker.launch(null) }
+                    ToolButton(Icons.Rounded.Add, "Tambah lagu", false) { if (!scanning) filePicker.launch(arrayOf("audio/*", "application/ogg")) }
+                }
+                if (errorMessage != null) Text(errorMessage, color = Coral, style = MaterialTheme.typography.labelMedium)
+                if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth(), color = tab.accent)
+
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (shown.isEmpty() && shownRecords.isEmpty() && !scanning) {
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    when {
+                                        query.isNotBlank() -> "Tidak ada lagu yang cocok."
+                                        onlyFavorite -> "Belum ada favorit di sini. Ketuk hati pada lagu."
+                                        tab == SongTab.REKOR -> "Belum ada rekor. Selesaikan satu lagu."
+                                        tab == SongTab.RIWAYAT -> "Belum ada riwayat. Mainkan satu lagu."
+                                        else -> "Panggung masih kosong. Tambahkan folder atau lagu."
+                                    },
+                                    color = SoftBlueGrey, textAlign = TextAlign.Center,
+                                )
+                                TextButton(onClick = onStartTutorial) { Text("Coba tutorial 20 detik", color = LampYellow) }
+                            }
+                        }
+                    }
+                    items(shown, key = { it.uri }) { t ->
+                        TrackCard(
+                            t, tab.accent, t.uri in favorites,
+                            onFavorite = {
+                                favorites = if (t.uri in favorites) favorites - t.uri else favorites + t.uri
+                                prefs(context).edit().putStringSet("fav", favorites).apply()
+                            },
+                            onPlay = { pending = t.uri },
+                        )
+                    }
+                    items(shownRecords) { r -> RecordCard(r) { detail = r } }
+                }
+            }
+            val bar = CutCornerShape(12.dp)
+            Text(
+                "★  Total Lagu: ${tracks.size}",
+                Modifier.fillMaxWidth().clip(bar).background(ElevatedNavy).border(1.5.dp, LampYellow, bar).padding(14.dp),
+                color = WarmWhite, style = MaterialTheme.typography.titleMedium,
+            )
         }
-        Text(
-            "★  Total Lagu: ${tracks.size}",
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ElevatedNavy).padding(14.dp),
-            color = WarmWhite,
-            style = MaterialTheme.typography.titleMedium,
+    }
+
+    pending?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            containerColor = ElevatedNavy,
+            title = { Text("Pilih tingkat", color = WarmWhite, style = MaterialTheme.typography.headlineMedium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Difficulty.entries.forEach { d ->
+                        GlossyButton(
+                            d.label,
+                            onClick = { pending = null; onDifficulty(d); onPlay(Uri.parse(uri)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            variant = if (d == difficulty) GlossyVariant.GOLD else GlossyVariant.NIGHT,
+                            minHeight = 44.dp,
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pending = null }) { Text("Batal", color = SoftBlueGrey) } },
+            dismissButton = { TextButton(onClick = { pending = null; onStartTutorial() }) { Text("Tutorial", color = LampYellow) } },
+        )
+    }
+
+    detail?.let { r ->
+        val uri = uriFor(r, history)
+        AlertDialog(
+            onDismissRequest = { detail = null },
+            containerColor = ElevatedNavy,
+            title = { Text(r.title, color = WarmWhite, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { RecordStats(r) } },
+            confirmButton = {
+                TextButton(
+                    enabled = uri != null,
+                    onClick = {
+                        detail = null
+                        uri?.let {
+                            onDifficulty(Difficulty.entries.firstOrNull { d -> d.name == r.difficulty || d.label == r.difficulty } ?: difficulty)
+                            onPlay(Uri.parse(it))
+                        }
+                    },
+                ) { Text(if (uri != null) "Mainkan lagi" else "Pilih ulang file-nya", color = if (uri != null) LampYellow else MutedSlate) }
+            },
+            dismissButton = { TextButton(onClick = { detail = null }) { Text("Tutup", color = SoftBlueGrey) } },
         )
     }
 }
 
+/** Tombol arcade 3D: bibir bawah tebal, turun saat aktif. */
 @Composable
-private fun Pill(text: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Text(
-        text,
-        modifier.clip(CircleShape)
-            .background(if (active) ToscaDeep else NightIndigo)
-            .border(1.dp, if (active) Tosca else ChromeDark, CircleShape)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp)
-            .wrapContentWidth(),
-        color = WarmWhite,
-        maxLines = 1,
-        style = MaterialTheme.typography.labelMedium,
-    )
+private fun ArcadeTab(tab: SongTab, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val click = LocalButtonClickSfx.current
+    val shape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp)
+    val content = if (active) DeepAbyss else WarmWhite
+    Box(modifier.height(76.dp).clickable { click(); onClick() }) {
+        Box(Modifier.fillMaxWidth().height(70.dp).offset(y = 6.dp).clip(shape).background(tab.accent.copy(alpha = 0.45f)))
+        Column(
+            Modifier.fillMaxWidth().height(70.dp).offset(y = if (active) 4.dp else 0.dp).clip(shape)
+                .background(Brush.verticalGradient(if (active) listOf(WarmWhite, tab.accent) else listOf(ElevatedNavy, NightIndigo)))
+                .border(2.dp, tab.accent, shape),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(tab.icon, null, Modifier.size(28.dp), tint = if (active) DeepAbyss else tab.accent)
+            Text(tab.label, color = content, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }
 
 @Composable
-private fun TrackCard(t: Track, selected: Boolean, favorite: Boolean, onSelect: () -> Unit, onFavorite: () -> Unit, onPlay: () -> Unit) {
+private fun ToolButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    val shape = CutCornerShape(10.dp)
+    Box(
+        Modifier.size(48.dp).clip(shape).background(if (active) BloodRed else ElevatedNavy)
+            .border(1.5.dp, ChromeMid, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = WarmWhite) }
+}
+
+@Composable
+private fun TrackCard(t: Track, accent: Color, favorite: Boolean, onFavorite: () -> Unit, onPlay: () -> Unit) {
     val context = LocalContext.current
     val cover by produceState(covers.get(t.uri), t.uri) { value = withContext(Dispatchers.IO) { loadCover(context, t.uri) } }
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(NightIndigo)
-            .border(if (selected) 2.5.dp else 1.dp, if (selected) LampYellow else ChromeDark, shape)
-            .clickable(onClick = onSelect)
-            .padding(9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).background(ToscaDeep), contentAlignment = Alignment.Center) {
+    val s = t.durationMs / 1000
+    val time = if (s > 0) "${s / 60}:${(s % 60).toString().padStart(2, '0')}" else ""
+    CardFrame(accent, onPlay) {
+        Box(Modifier.size(84.dp).clip(CutCornerShape(12.dp)).background(ToscaDeep), contentAlignment = Alignment.Center) {
             val art = cover
             if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Icon(Icons.Rounded.MusicNote, null, tint = WarmWhite)
+            else Icon(Icons.Rounded.MusicNote, null, Modifier.size(36.dp), tint = accent)
         }
         Column(Modifier.weight(1f)) {
-            Text(t.title, color = WarmWhite, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            Text("- ${t.artist}", color = SoftBlueGrey, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-            val s = t.durationMs / 1000
-            Text("${s / 60}:${(s % 60).toString().padStart(2, '0')}", color = LampYellow, style = MaterialTheme.typography.labelSmall)
+            Text(t.title, color = WarmWhite, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            Text(t.artist, color = SoftBlueGrey, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+            Text(time, color = LampYellow, style = MaterialTheme.typography.labelSmall)
         }
-        Column(horizontalAlignment = Alignment.End) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             IconButton(onClick = onFavorite) {
-                Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = Tosca)
+                Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = Coral)
             }
-            Pill("PLAY", true, Modifier.width(72.dp), onPlay)
+            Icon(Icons.Rounded.PlayArrow, "Mainkan", Modifier.size(40.dp).clip(CircleShape).background(LampYellow).padding(6.dp), tint = DeepAbyss)
         }
     }
+}
+
+@Composable
+private fun RecordCard(r: SongRecord, onClick: () -> Unit) {
+    CardFrame(gradeColor(r.bestGrade), onClick) {
+        Box(Modifier.size(84.dp).clip(CutCornerShape(12.dp)).background(ToscaDeep), contentAlignment = Alignment.Center) {
+            Text(r.bestGrade, color = gradeColor(r.bestGrade), style = MaterialTheme.typography.displayMedium)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(r.title, color = WarmWhite, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            Text("${r.difficulty}, akurasi ${r.bestAccuracy}%", color = SoftBlueGrey, style = MaterialTheme.typography.labelMedium)
+            Text("${r.bestScore}", color = LampYellow, style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+@Composable
+private fun CardFrame(accent: Color, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val shape = CutCornerShape(topEnd = 20.dp, bottomStart = 20.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(ElevatedNavy, DeepAbyss)))
+            .border(1.5.dp, accent, shape).clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
 }

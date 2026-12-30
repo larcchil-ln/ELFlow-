@@ -238,49 +238,17 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                     )
 
                     AppScreen.SONG_SELECT -> {
-                        var showMore by remember { mutableStateOf(false) }
-                        if (showMore) {
-                            BackHandler { showMore = false }
-                        SongSelectScreen(
-                        progress = viewModel.progress.collectAsState().value,
-                        selectedDifficulty = difficulty,
-                        controlMode = controlMode,
-                        blinkInTouchMode = blinkInTouchMode,
-                        reduceFlashes = reduceFlashes,
-                        rhythmTestMode = rhythmTestMode,
-                        records = records,
-                        history = viewModel.history.collectAsState().value,
-                        onPlayHistory = { viewModel.analyzeLocalAudio(android.net.Uri.parse(it)) },
-                        onPlayRecord = { uri, diff ->
-                            viewModel.selectDifficulty(diff)
-                            viewModel.analyzeLocalAudio(android.net.Uri.parse(uri))
-                        },
-                        errorMessage = songError,
-                        onSelectControlMode = { mode ->
-                            viewModel.setControlMode(mode)
-                            if (mode == ControlMode.KEDIP && !hasCameraPerm) {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
-                        },
-                        onSelectDifficulty = viewModel::selectDifficulty,
-                        onPickAudioFile = {
-                            audioPickerLauncher.launch(arrayOf("audio/*", "application/ogg"))
-                        },
-                        onStartTutorial = viewModel::startTutorial,
-                        onClearError = viewModel::clearSongError,
-                        onOpenSettings = { showSettingsDialog = true },
-                        onBack = { showMore = false },
-                    )
-                        } else {
-                            com.example.ui.screens.SongBrowserScreen(
-                                difficulty = difficulty,
-                                onDifficulty = viewModel::selectDifficulty,
-                                onPlay = viewModel::analyzeLocalAudio,
-                                errorMessage = songError,
-                                onBack = viewModel::goTitle,
-                                onMore = { showMore = true },
-                            )
-                        }
+                        com.example.ui.screens.SongBrowserScreen(
+                            difficulty = difficulty,
+                            onDifficulty = viewModel::selectDifficulty,
+                            onPlay = viewModel::analyzeLocalAudio,
+                            errorMessage = songError,
+                            onBack = viewModel::goTitle,
+                            records = records,
+                            history = viewModel.history.collectAsState().value,
+                            onStartTutorial = viewModel::startTutorial,
+                            reduceFlashes = reduceFlashes,
+                        )
                     }
 
                     AppScreen.ANALYZING -> AnalyzingScreen(

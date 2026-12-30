@@ -26,7 +26,7 @@ import com.example.ui.theme.*
 import java.text.DateFormat
 import java.util.Date
 
-private fun gradeColor(grade: String): Color = when (grade) {
+internal fun gradeColor(grade: String): Color = when (grade) {
     "S" -> LampYellow
     "A" -> Tosca
     "B" -> Coral
@@ -34,7 +34,7 @@ private fun gradeColor(grade: String): Color = when (grade) {
 }
 
 /** Kunci rekor = "${uri.hashCode()}_${durasi}", jadi URI bisa dicari lagi dari riwayat. */
-private fun uriFor(record: SongRecord, history: List<Pair<String, String>>): String? =
+internal fun uriFor(record: SongRecord, history: List<Pair<String, String>>): String? =
     history.firstOrNull { record.songKey.startsWith("${android.net.Uri.parse(it.second).hashCode()}_") }?.second
 
 @Composable
@@ -158,7 +158,7 @@ private fun SongRow(badge: String, accent: Color, title: String, subtitle: Strin
 }
 
 @Composable
-private fun RecordStats(r: SongRecord) {
+internal fun RecordStats(r: SongRecord) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         StatLine("Skor terbaik", "${r.bestScore}", LampYellow)
         StatLine("Peringkat", r.bestGrade, gradeColor(r.bestGrade))

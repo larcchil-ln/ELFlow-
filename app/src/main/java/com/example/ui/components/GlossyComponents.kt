@@ -333,8 +333,8 @@ fun MetalStormSettingsDialog(
                 androidx.compose.material3.Slider(value = sfxVolume, onValueChange = onSfxVolume)
 
                 SettingSwitchRow(
-                    title = "Suara & Efek Badai",
-                    subtitle = "Hujan & guntur pelan hanya di menu",
+                    title = "Suara & Musik Menu",
+                    subtitle = "Musik latar hanya di menu",
                     checked = soundEnabled,
                     onCheckedChange = { onToggleSound() },
                     testTag = "setting_sound_switch",

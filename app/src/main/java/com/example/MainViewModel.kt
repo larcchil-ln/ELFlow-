@@ -50,7 +50,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = LocalGameStorage(application)
     val eyeEngine = EyeTrackingEngine()
     private val audioEngine = AudioPlaybackEngine(application)
-    private val sfx = SoundEffectsPlayer().apply {
+    private val sfx = SoundEffectsPlayer(application).apply {
+        musicVolume = storage.musicVolume
         enabled = storage.soundEnabled
         volume = storage.sfxVolume
     }
@@ -351,6 +352,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         storage.musicVolume = value
         _volume.value = value
         audioEngine.volume = if (_soundEnabled.value) value else 0f
+        sfx.musicVolume = value
     }
 
     private val _fireEffects = MutableStateFlow(storage.fireEffects)
@@ -1094,6 +1096,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
         stopGameplay()
         sfx.stopMenuAmbience()
+        sfx.releaseMenuMusic()
         audioEngine.release()
         eyeEngine.release()
     }

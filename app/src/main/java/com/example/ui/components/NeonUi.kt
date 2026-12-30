@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.ui.theme.MetalManiaFontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -20,7 +23,7 @@ import com.example.model.PlayerProgress
 import com.example.ui.theme.*
 
 @Composable
-fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
+fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, big: Boolean = false) {
     val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 8.dp, bottomEnd = 22.dp, bottomStart = 8.dp)
     Column(
         modifier
@@ -29,12 +32,25 @@ fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier
             .background(Brush.verticalGradient(if (primary) listOf(LampYellow, FireOrange) else listOf(ElevatedNavy, ToscaDeep)))
             .border(1.5.dp, if (primary) LampYellowLight else PanelOutline, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = if (big) 18.dp else 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val color = if (primary) DeepAbyss else WarmWhite
-        Text(text, color = color, maxLines = 1, style = if (primary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge)
-        if (subtitle.isNotEmpty()) Text(subtitle, color = color, style = MaterialTheme.typography.labelSmall)
+        val titleStyle = if (primary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge
+        Text(
+            text,
+            color = color,
+            maxLines = 1,
+            // Font sama dengan judul "PENGATURAN"
+            style = if (big) titleStyle.copy(fontFamily = MetalManiaFontFamily, fontWeight = FontWeight.Normal,
+                fontSize = 48.sp, lineHeight = 54.sp, letterSpacing = 2.sp) else titleStyle,
+        )
+        if (subtitle.isNotEmpty()) Text(
+            subtitle,
+            color = color,
+            style = if (big) MaterialTheme.typography.labelSmall.copy(fontFamily = MetalManiaFontFamily,
+                fontSize = 18.sp, lineHeight = 22.sp, letterSpacing = 1.sp) else MaterialTheme.typography.labelSmall,
+        )
     }
 }
 

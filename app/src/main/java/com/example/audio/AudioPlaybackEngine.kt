@@ -4,12 +4,14 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.net.Uri
 import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.example.R
 import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.exp
@@ -164,24 +166,31 @@ class AudioPlaybackEngine(context: Context) {
  * Lightweight PCM sound synthesizer (zero external audio files) for opening chime,
  * hit feedback, countdown beeps, overdrive shimmer, and latency metronome ticks.
  */
-class SoundEffectsPlayer {
+class SoundEffectsPlayer(context: Context) {
+    private val appContext = context.applicationContext
+    private var menuPlayer: MediaPlayer? = null
+
     @Volatile
     var volume: Float = 1f
+
+    var musicVolume: Float = 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            menuPlayer?.setVolume(field, field)
+        }
 
     @Volatile var enabled: Boolean = true
         set(value) {
             field = value
             if (!value) {
-                stopMenuAmbience()
+                pauseMenuMusic()
             } else if (ambienceRequested) {
-                startAmbienceThreadIfNeeded()
+                startMenuAmbience()
             }
         }
 
     private val sampleRate = 22050
-    @Volatile private var ambienceRequested: Boolean = false
-    @Volatile private var ambienceRunning: Boolean = false
-    private var ambienceThread: Thread? = null
+    private var ambienceRequested: Boolean = false
 
     /** Riff gitar metal 4 detik: chug palm-mute E rendah + melodi lead berdistorsi. */
     fun playOpeningChord() {
@@ -329,103 +338,39 @@ class SoundEffectsPlayer {
         }
     }
 
-    /** Soft storm rain + occasional distant thunder rumble for menu screens ONLY. */
+    /** Musik latar berulang untuk layar menu saja. */
     fun startMenuAmbience() {
         ambienceRequested = true
         if (!enabled) return
-        startAmbienceThreadIfNeeded()
+        val player = menuPlayer ?: MediaPlayer.create(
+            appContext,
+            R.raw.menu_music,
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build(),
+            0,
+        )?.also {
+            it.isLooping = true
+            menuPlayer = it
+        } ?: return
+        player.setVolume(musicVolume, musicVolume)
+        if (!player.isPlaying) player.start()
     }
 
+    /** Jeda saja, supaya musik lanjut dari posisi terakhir saat kembali ke menu. */
     fun stopMenuAmbience() {
         ambienceRequested = false
-        ambienceRunning = false
-        ambienceThread?.interrupt()
-        ambienceThread = null
+        pauseMenuMusic()
     }
 
-    @Synchronized
-    private fun startAmbienceThreadIfNeeded() {
-        if (ambienceRunning && ambienceThread?.isAlive == true) return
-        ambienceRunning = true
-        ambienceThread = thread(start = true, isDaemon = true, name = "ELFlowStormAmbience") {
-            var track: AudioTrack? = null
-            try {
-                val sr = 16000
-                val chunkFrames = 2048
-                val minBuf = AudioTrack.getMinBufferSize(
-                    sr,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                ).coerceAtLeast(chunkFrames * 4)
-                track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build(),
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sr)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build(),
-                    )
-                    .setBufferSizeInBytes(minBuf)
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
-                track.play()
+    fun releaseMenuMusic() {
+        menuPlayer?.release()
+        menuPlayer = null
+    }
 
-                val buf = ShortArray(chunkFrames)
-                var rng = 987654321
-                var rainLp = 0.0
-                var rainHp = 0.0
-                var thunderLp = 0.0
-                var sampleIdx = 0L
-                var nextThunderAt = (sr * 3.8).toLong()
-                var thunderStart = -1L
-
-                while (ambienceRunning && ambienceRequested && enabled) {
-                    for (i in 0 until chunkFrames) {
-                        rng = rng * 1664525 + 1013904223
-                        val white = ((rng ushr 16) and 0xFFFF) / 32768.0 - 1.0
-
-                        // Gentle filtered rain hiss
-                        rainLp += (white - rainLp) * 0.14
-                        rainHp = rainHp * 0.96 + (rainLp - rainHp) * 0.04
-                        var s = (rainLp - rainHp) * 0.065
-
-                        // Occasional distant low thunder roll
-                        if (sampleIdx >= nextThunderAt) {
-                            thunderStart = sampleIdx
-                            nextThunderAt = sampleIdx + (sr * (7.5 + ((rng ushr 24) % 6))).toLong()
-                        }
-                        if (thunderStart >= 0L) {
-                            val lt = (sampleIdx - thunderStart).toDouble() / sr
-                            if (lt < 3.4) {
-                                thunderLp += (white - thunderLp) * 0.018
-                                val swell = (1.0 - exp(-lt * 2.8)) * exp(-lt * 0.95)
-                                s += thunderLp * swell * 0.42
-                            } else {
-                                thunderStart = -1L
-                            }
-                        }
-
-                        buf[i] = (s * 32767.0).toInt().coerceIn(-32768, 32767).toShort()
-                        sampleIdx++
-                    }
-                    track.write(buf, 0, chunkFrames)
-                }
-            } catch (_: Throwable) {
-                // Gracefully stop on interruption or audio focus issues
-            } finally {
-                ambienceRunning = false
-                runCatching {
-                    track?.stop()
-                    track?.release()
-                }
-            }
-        }
+    private fun pauseMenuMusic() {
+        menuPlayer?.let { if (it.isPlaying) it.pause() }
     }
 
     private fun playAsync(gen: () -> ShortArray) {

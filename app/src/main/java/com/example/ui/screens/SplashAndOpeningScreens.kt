@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,7 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -436,10 +435,17 @@ fun TitleScreen(
             }
         }
     }
+    val rootTop = remember { mutableFloatStateOf(0f) }
+    val controlsTop = remember { mutableFloatStateOf(0f) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootTop.floatValue = it.positionInRoot().y },
+    ) {
         HomeStageCanvas(
             timeSec = { timeState.floatValue },
+            controlsTopPx = { controlsTop.floatValue },
             reduceFlashes = reduceFlashes,
         )
 
@@ -465,69 +471,21 @@ fun TitleScreen(
                     tint = if (soundEnabled) LampYellow else SoftBlueGrey,
                     testTag = "toggle_sound_button",
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.size(40.dp).testTag("title_settings_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        color = NightIndigo.copy(alpha = 0.92f),
-                        border = androidx.compose.foundation.BorderStroke(1.5.dp, ChromeMid),
-                        shadowElevation = 6.dp,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Pengaturan",
-                                tint = ChromeLight,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    GlossyIconButton(
-                        icon = ELFlowIconType.PLAY,
-                        contentDescription = "Putar ulang pembukaan",
-                        onClick = onReplayOpening,
-                        modifier = Modifier.size(40.dp),
-                        tint = Tosca,
-                        testTag = "replay_opening_button",
-                    )
-                }
             }
 
-        }
+            // Ruang kosong: poster animatif terlihat di sini
+            Spacer(Modifier.weight(1f))
 
-        // Menu di bagian bawah-tengah: di atas barisan penonton dan equalizer
-        val density = LocalDensity.current
-        val statusDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val menuTop = maxOf(
-                statusDp + 100.dp,
-                minOf(maxHeight * 0.69f - 112.dp, maxHeight - 320.dp),
-            )
             Column(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = menuTop, start = 30.dp, end = 30.dp)
+                    .fillMaxWidth()
                     .widthIn(max = 400.dp)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(DeepAbyss.copy(alpha = 0.82f))
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    text = when {
-                        controlMode == ControlMode.SENTUH && !blinkInTouchMode -> "Mode Sentuh · Tanpa Kamera"
-                        controlMode == ControlMode.SENTUH && blinkInTouchMode -> "Mode Sentuh + Kedip Aktif"
-                        isCalibrated -> "Mode Kedip · Kalibrasi Siap"
-                        else -> "Mode Kedip · Kamera Depan Offline"
+                    .onGloballyPositioned {
+                        controlsTop.floatValue = it.positionInRoot().y - rootTop.floatValue
                     },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (controlMode == ControlMode.SENTUH) LampYellow else Tosca,
-                )
-
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 // Mode Kontrol Selector (Kedip vs Sentuh)
                 ControlModeSelector(
                     selectedMode = controlMode,
@@ -545,11 +503,12 @@ fun TitleScreen(
                             scaleY = pulse
                         }
                         .testTag("title_start_button"),
-                    primary = true)
+                    primary = true,
+                    big = true)
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeTile(Icons.Rounded.LibraryMusic, "Pilih Lagu", onPickSong,
-                        Modifier.weight(1f).testTag("title_songs_button"))
+                    HomeTile(Icons.Rounded.Settings, "Pengaturan", onOpenSettings,
+                        Modifier.weight(1f).testTag("title_settings_button"))
                     HomeTile(Icons.Rounded.EmojiEvents, "Skor", { dialog = 1 }, Modifier.weight(1f))
                     HomeTile(Icons.Rounded.Person, "Profil", { dialog = 2 }, Modifier.weight(1f))
                     HomeTile(Icons.Rounded.Tune, "Kalibrasi", onOpenCalibration,
@@ -567,7 +526,7 @@ private fun HomeTile(icon: ImageVector, label: String, onClick: () -> Unit, modi
     Column(
         modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(ElevatedNavy.copy(alpha = 0.84f), ToscaDeep.copy(alpha = 0.84f))))
+            .background(Brush.verticalGradient(listOf(ElevatedNavy.copy(alpha = 0.92f), ToscaDeep.copy(alpha = 0.92f))))
             .border(1.3.dp, PanelOutline, shape)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 2.dp),

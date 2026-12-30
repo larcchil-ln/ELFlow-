@@ -480,8 +480,8 @@ object AudioChartAnalyzer {
         val minPeakFrames = when (difficulty) {
             Difficulty.SANTAI -> 18
             Difficulty.NORMAL -> 12
-            Difficulty.GILA -> 8
-            Difficulty.EXPERT -> 6
+            Difficulty.GILA -> if (isBlinkMode) 8 else 7
+            Difficulty.EXPERT -> if (isBlinkMode) 6 else 4
         }
         val bassPeakFrames = pickOnsetPeaks(bassFlux, thresholdMult = 1.40f, minGapFrames = minPeakFrames)
         val midPeakFrames = pickOnsetPeaks(midFlux, thresholdMult = 1.46f, minGapFrames = minPeakFrames)
@@ -544,13 +544,18 @@ object AudioChartAnalyzer {
             return ((sum / (e - s + 1)) / maxSongEnergy).coerceIn(0f, 1f)
         }
 
+        val merged = mutableMapOf<Long, Triple<Float, Float, Int>>()
+
+        // Not ditaruh tepat di hentakan aslinya, bukan dipaksa ke grid BPM perkiraan.
+        // Flux memuncak saat hentakan berada di sekitar 60% jendela FFT, jadi dikompensasi.
+        val windowLagMs = FFT_SIZE * 0.6 * 1000.0 / TARGET_SAMPLE_RATE
         fun quantize(frameIdx: Int): Long {
-            val rawMs = frameIdx * frameMs
-            val beats = Math.round((rawMs - beatOffsetMs) / subdivMs)
-            return (beatOffsetMs + beats * subdivMs).toLong().coerceIn(800L, (durationMs - 600L).coerceAtLeast(800L))
+            val t = (frameIdx * frameMs + windowLagMs).toLong()
+                .coerceIn(800L, (durationMs - 600L).coerceAtLeast(800L))
+            // Bass dan mid dari hentakan yang sama digabung jadi satu not
+            return merged.keys.firstOrNull { abs(it - t) <= 45L } ?: t
         }
 
-        val merged = mutableMapOf<Long, Triple<Float, Float, Int>>()
         bassPeakFrames.forEach { fIdx ->
             val q = quantize(fIdx)
             val prev = merged[q] ?: Triple(0f, 0f, fIdx)
@@ -575,12 +580,12 @@ object AudioChartAnalyzer {
         // Gila/Expert: ambil juga onset yang lebih halus (double kick, riff cepat).
         // Tetap dari onset asli lagu, jadi not tetap menempel pada musik.
         if (difficulty == Difficulty.GILA || difficulty == Difficulty.EXPERT) {
-            val mult = if (difficulty == Difficulty.EXPERT) 1.02f else 1.12f
+            val mult = if (difficulty == Difficulty.EXPERT) 1.02f else 1.18f
             val spacing = difficulty.minGapTouchMs * 3 / 4
             for ((flux, isBass) in listOf(bassFlux to true, midFlux to false)) {
                 pickOnsetPeaks(flux, thresholdMult = mult, minGapFrames = minPeakFrames).forEach { fIdx ->
                     val q = quantize(fIdx)
-                    if (frameEnergy[fIdx] > avgSongEnergy * 0.3f && merged.keys.none { abs(it - q) < spacing }) {
+                    if (frameEnergy[fIdx] > avgSongEnergy * (if (difficulty == Difficulty.EXPERT) 0.2f else 0.35f) && merged.keys.none { abs(it - q) < spacing }) {
                         merged[q] = Triple(if (isBass) flux[fIdx] else 0f, if (isBass) 0f else flux[fIdx], fIdx)
                     }
                 }
@@ -609,7 +614,7 @@ object AudioChartAnalyzer {
         var chordIndex = 0
         val dense = difficulty == Difficulty.GILA || difficulty == Difficulty.EXPERT
         val chordEvery = when (difficulty) {
-            Difficulty.EXPERT -> 4
+            Difficulty.EXPERT -> if (isBlinkMode) 4 else 3
             Difficulty.GILA -> 6
             else -> 12
         }
@@ -617,6 +622,14 @@ object AudioChartAnalyzer {
         var holdIndex = 0
         var lastTapLane = -1
         var runDir = 1
+        var sameLaneCount = 0
+        // Pola lajur mode Sentuh: ganti tiap 2 bar supaya tidak monoton
+        val patterns = if (difficulty == Difficulty.EXPERT) {
+            listOf(intArrayOf(0, 1, 2, 0, 2, 1), intArrayOf(2, 0, 1, 2, 1, 0), intArrayOf(0, 2, 1, 2, 0, 1))
+        } else {
+            listOf(intArrayOf(0, 1, 2, 1), intArrayOf(0, 0, 2, 2), intArrayOf(2, 1, 0, 1), intArrayOf(0, 2, 1, 1))
+        }
+        var tapStep = 0
 
         for (cand in candidates) {
             if (cand.timeMs < 600L || cand.timeMs > durationMs - 800L) continue
@@ -635,6 +648,13 @@ object AudioChartAnalyzer {
 
             // Respect minimum gap (Santai 600ms, Normal 400ms, Gila 250ms touch / 350ms blink)
             if (cand.timeMs - lastNoteStartMs < minGapMs) continue
+            // Jangan sampai not lemah menggeser aksen kuat yang datang tepat sesudahnya
+            val power = cand.bassStrength + cand.midStrength
+            if (candidates.any {
+                    it.timeMs > cand.timeMs && it.timeMs - cand.timeMs < minGapMs &&
+                        it.bassStrength + it.midStrength > power * 1.5f
+                }
+            ) continue
 
             // In Gila mode allow tapping another lane while holding a long note!
             val freeLanes = (0..2).filter { cand.timeMs >= lastHoldEndByLane[it] - 40L }
@@ -707,7 +727,10 @@ object AudioChartAnalyzer {
                     lastHoldEndByLane[lane] = endMs
                 }
                 else -> {
+                    val phrase = (cand.timeMs / (beatMs * 8)).toInt()
+                    val pattern = patterns[(phrase + if (nm > nb) 1 else 0) % patterns.size]
                     val preferredLane = when {
+                        dense && !isBlinkMode -> pattern[tapStep++ % pattern.size]
                         nb > nm * 1.15f -> 0
                         nm > nb * 1.15f -> 2
                         else -> 1
@@ -718,6 +741,12 @@ object AudioChartAnalyzer {
                         if (lastTapLane + runDir !in 0..2) runDir = -runDir
                         val step = lastTapLane + runDir
                         picked = if (step in freeLanes) step else freeLanes.firstOrNull { it != lastTapLane } ?: picked
+                    }
+                    // Gila/Expert: paling banyak dua not beruntun di lajur yang sama
+                    sameLaneCount = if (picked == lastTapLane) sameLaneCount + 1 else 1
+                    if (dense && sameLaneCount > 2) {
+                        picked = freeLanes.filter { it != lastTapLane }.let { if (it.isEmpty()) picked else it[noteId % it.size] }
+                        sameLaneCount = 1
                     }
                     lane = picked
                     lastTapLane = picked

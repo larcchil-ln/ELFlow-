@@ -208,7 +208,34 @@ fun SongSelectScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = LampYellow,
                 )
+                val day = com.example.model.DailyChallenge.today()
+                Text(
+                    if (progress.dailyDoneDay == day) "Tantangan harian: selesai ✓"
+                    else "Hari ini: ${com.example.model.DailyChallenge.forDay(day).description} (+${com.example.model.DailyChallenge.BONUS_XP} XP)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Tosca,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                val stage = progress.nextStage
+                Text(
+                    if (stage == null) "Karier: semua panggung tuntas ✓"
+                    else "Karier ${progress.careerCleared + 1}/${com.example.model.CareerStage.values().size} ${stage.title}: ${stage.goal}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WarmWhite,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
                 if (showBadges) {
+                    Text("Papan Skor (di HP ini)", style = MaterialTheme.typography.labelMedium, color = LampYellow)
+                    if (progress.top.isEmpty()) {
+                        Text("Belum ada skor", style = MaterialTheme.typography.labelSmall, color = SoftBlueGrey)
+                    }
+                    progress.top.take(5).forEachIndexed { i, e ->
+                        Text(
+                            "${i + 1}. ${e.score} · ${e.grade} · ${e.difficulty} · ${e.title.take(22)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WarmWhite,
+                        )
+                    }
                     com.example.model.Achievement.values().forEach { a ->
                         Text(
                             "${if (a in progress.unlocked) "✓" else "○"} ${a.title}: ${a.description}",

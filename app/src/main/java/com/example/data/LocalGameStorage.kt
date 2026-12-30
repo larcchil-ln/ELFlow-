@@ -83,10 +83,22 @@ class LocalGameStorage(context: Context) {
         unlocked = com.example.model.Achievement.values()
             .filter { it.name in prefs.getStringSet("badges", emptySet()).orEmpty() }.toSet(),
         sSongs = prefs.getStringSet("s_songs", emptySet()).orEmpty().toSet(),
+        dailyDoneDay = prefs.getLong("daily_day", -1L),
+        careerCleared = prefs.getInt("career", 0),
+        top = prefs.getString("top_scores", "").orEmpty().lines().mapNotNull { line ->
+            val f = line.split('\t')
+            val score = f.getOrNull(0)?.toIntOrNull()
+            if (f.size == 4 && score != null) com.example.model.ScoreEntry(score, f[1], f[2], f[3]) else null
+        },
     )
 
     fun saveProgress(p: com.example.model.PlayerProgress) = prefs.edit()
         .putInt("xp", p.xp)
+        .putLong("daily_day", p.dailyDoneDay)
+        .putInt("career", p.careerCleared)
+        .putString("top_scores", p.top.joinToString("\n") {
+            "${it.score}\t${it.title.replace('\t', ' ').replace('\n', ' ')}\t${it.difficulty}\t${it.grade}"
+        })
         .putStringSet("badges", p.unlocked.map { it.name }.toSet())
         .putStringSet("s_songs", p.sSongs)
         .apply()

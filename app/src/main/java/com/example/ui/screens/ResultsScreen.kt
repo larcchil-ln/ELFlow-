@@ -142,6 +142,12 @@ fun ResultsScreen(
                 if (result.xpGained > 0) {
                     Text("+${result.xpGained} XP", style = MaterialTheme.typography.labelMedium, color = LampYellow)
                 }
+                if (result.dailyDone) {
+                    Text("Tantangan harian selesai!", style = MaterialTheme.typography.labelMedium, color = Tosca)
+                }
+                if (result.careerCleared.isNotEmpty()) {
+                    Text("Karier: panggung ${result.careerCleared} tuntas!", style = MaterialTheme.typography.labelMedium, color = LampYellow)
+                }
                 result.newBadges.forEach {
                     Text("Badge baru: $it", style = MaterialTheme.typography.labelMedium, color = LampYellow)
                 }

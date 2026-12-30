@@ -207,6 +207,8 @@ data class GameResult(
     val failed: Boolean = false,
     val practice: Boolean = false,
     val xpGained: Int = 0,
+    val dailyDone: Boolean = false,
+    val careerCleared: String = "",
     val newBadges: List<String> = emptyList(),
 )
 

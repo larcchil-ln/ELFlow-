@@ -1033,11 +1033,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val done = _lastResult.value
         if (done != null && !chart.isTutorial && !songFailed && !usedPractice) {
             val before = _progress.value
-            val after = before.afterSong(done)
+            val after = before.afterSong(done, com.example.model.DailyChallenge.today())
             storage.saveProgress(after)
             _progress.value = after
             _lastResult.value = done.copy(
                 xpGained = after.xp - before.xp,
+                dailyDone = after.dailyDoneDay != before.dailyDoneDay,
+                careerCleared = if (after.careerCleared > before.careerCleared) before.nextStage?.title.orEmpty() else "",
                 newBadges = (after.unlocked - before.unlocked).map { it.title },
             )
         }

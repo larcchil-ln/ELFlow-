@@ -247,8 +247,8 @@ fun GameplayScreen(
         if (fresh.isEmpty()) return@LaunchedEffect
         lastJudgementId = fresh.last().id
         val hits = fresh.filter { it.colorType != 3 }
-        // Getar HP tiap not kena maupun meleset
-        buzz(HapticFeedbackType.LongPress)
+        // Getar HP: halus saat kena, kuat hanya saat meleset
+        buzz(if (hits.isEmpty()) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
         for (j in hits) {
             val cx = when (j.lane) {
                 0 -> 0.17f
@@ -275,7 +275,8 @@ fun GameplayScreen(
         }
     }
 
-    val shakeIntensity = if (hud.reduceFlashes) 0f else (hud.screenShake + hud.bassPulse * 0.25f)
+    // 4 senar tanpa getaran layar, supaya not stabil dibaca
+    val shakeIntensity = if (hud.reduceFlashes || hud.lanes == 4) 0f else (hud.screenShake + hud.bassPulse * 0.25f)
     val shakeX = if (shakeIntensity > 0.12f) (sin(timeSec * 58f) * shakeIntensity * 14f).roundToInt() else 0
     val shakeY = if (shakeIntensity > 0.12f) (cos(timeSec * 51f) * shakeIntensity * 8f).roundToInt() else 0
 
@@ -417,7 +418,7 @@ fun GameplayScreen(
                     }
                 },
         ) {
-            if (hud.lanes == 4) com.example.ui.components.Fretboard4(hud, Modifier.fillMaxSize().offset { IntOffset(shakeX, shakeY) }, songClock)
+            if (hud.lanes == 4) com.example.ui.components.Fretboard4(hud, Modifier.fillMaxSize(), songClock, speed)
             else FretboardCanvas(
                 hud = hud,
                 particles = particles,

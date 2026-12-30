@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -39,29 +40,46 @@ private val LaneColors = listOf(Color(0xFFFF2D3F), Color(0xFF25F055), Color(0xFF
 
 /** Papan gitar 4 lajur bergaya arena: karbon, neon biru, not 3D, api dan percikan. */
 @Composable
-fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: (() -> Long)? = null) {
+fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: (() -> Long)? = null, rate: Float = 1f) {
     // Jam lagu dibaca tepat di tiap frame layar, dan tombol digerakkan dengan pegas
     val latest = rememberUpdatedState(hud)
     val clock = rememberUpdatedState(songClock)
-    val songNow = remember { mutableLongStateOf(hud.songTimeMs) }
+    val songNow = remember { mutableFloatStateOf(hud.songTimeMs.toFloat()) }
+    val playRate = rememberUpdatedState(rate)
+    val ripple = remember { FloatArray(4) }
     val frame = remember { mutableLongStateOf(0L) }
     val press = remember { FloatArray(4) }
     LaunchedEffect(Unit) {
         val speed = FloatArray(4)
         var last = 0L
+        var smooth = latest.value.songTimeMs.toDouble()
+        var heldBefore = 0
         while (true) withFrameNanos { ns ->
-            val dt = if (last == 0L) 0f else ((ns - last) / 1_000_000_000f).coerceAtMost(0.032f)
+            val dt = if (last == 0L) 0f else ((ns - last) / 1_000_000_000f).coerceAtMost(0.05f)
             last = ns
             val state = latest.value
-            val t = clock.value?.invoke() ?: state.songTimeMs
-            // Abaikan mundur kecil dari jam audio supaya not tidak bergetar
-            if (t >= songNow.longValue || songNow.longValue - t > 80L) songNow.longValue = t
+            val audio = (clock.value?.invoke() ?: state.songTimeMs).toDouble()
+            // Jam layar berjalan rata, lalu dikoreksi sedikit demi sedikit ke jam audio
+            if (state.paused || kotlin.math.abs(audio - smooth) > 150.0) {
+                smooth = audio
+            } else {
+                smooth += dt * 1000.0 * playRate.value
+                smooth += (audio - smooth) * 0.04
+            }
+            songNow.floatValue = smooth.toFloat()
+            val pressed = state.laneHeld and heldBefore.inv()
+            heldBefore = state.laneHeld
             for (lane in 0 until 4) {
-                val target = if (state.laneHeld and (1 shl lane) != 0) 1f else 0f
-                // Dua langkah kecil per frame supaya pegasnya stabil
-                repeat(2) {
-                    speed[lane] += ((target - press[lane]) * 900f - speed[lane] * 30f) * dt / 2f
-                    press[lane] += speed[lane] * dt / 2f
+                if (pressed and (1 shl lane) != 0) ripple[lane] = 1f
+                ripple[lane] = (ripple[lane] - dt / 0.28f).coerceAtLeast(0f)
+                val down = state.laneHeld and (1 shl lane) != 0
+                val target = if (down) 1f else 0f
+                // Turun cepat, naik memantul
+                val stiffness = if (down) 2200f else 700f
+                val damping = if (down) 60f else 20f
+                repeat(4) {
+                    speed[lane] += ((target - press[lane]) * stiffness - speed[lane] * damping) * dt / 4f
+                    press[lane] += speed[lane] * dt / 4f
                 }
             }
             frame.longValue = ns
@@ -77,13 +95,13 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
     // Lapisan tersendiri supaya ujung papan bisa dipudarkan
     Canvas(modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
         frame.longValue // gambar ulang tiap frame
-        val song = songNow.longValue.toFloat()
+        val song = songNow.floatValue
         val now = System.currentTimeMillis()
 
         val w = size.width
         val h = size.height
         val topY = h * 0.29f // berhenti di depan sound, band tidak tertutup
-        val hitY = h * 0.845f
+        val hitY = h * 0.895f
         val cx = w / 2f
         val topHalf = w * 0.19f
         val hitHalf = w * 0.47f
@@ -169,8 +187,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val lit = p.coerceIn(0f, 1f)
             val color = LaneColors[lane]
             val x0 = laneX(lane, 1f)
-            val r = radius * 1.12f
-            val sink = 7.dp.toPx() * p
+            val r = radius * 1.22f * (1f - 0.07f * p)
+            val sink = 11.dp.toPx() * p
             oval(Offset(x0, hitY + r * 0.42f), r * 1.1f, Brush.radialGradient(listOf(Color.Black, Color.Transparent), Offset(x0, hitY + r * 0.42f), r * 1.1f))
             val metal = Brush.horizontalGradient(listOf(Color(0xFF4A4E58), Color(0xFFE9EDF5), Color(0xFF6B707C), Color(0xFF2B2E36)), x0 - r, x0 + r)
             oval(Offset(x0, hitY + r * 0.3f), r, metal)
@@ -181,6 +199,14 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val dome = top.copy(y = top.y - r * 0.08f)
             oval(dome, r * 0.52f, Brush.radialGradient(listOf(lerp(color, Color.White, 0.35f + 0.6f * lit), color, lerp(color, Color.Black, 0.55f - 0.4f * lit)), dome.copy(y = dome.y - r * 0.1f), r * 0.6f))
             oval(Offset(dome.x - r * 0.14f, dome.y - r * 0.14f), r * 0.13f, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0.2f)), dome.y - r * 0.25f, dome.y))
+        }
+
+        // Riak cincin saat tombol disentuh
+        for (lane in 0 until 4) {
+            val a = ripple[lane]
+            if (a <= 0f) continue
+            val rr = radius * (1.25f + (1f - a) * 0.9f)
+            drawOval(lerp(LaneColors[lane], Color.White, 0.4f).copy(alpha = a), Offset(laneX(lane, 1f) - rr, hitY - rr * 0.7f), Size(rr * 2f, rr * 1.4f), style = Stroke(5.dp.toPx() * a))
         }
 
         // Not: ekor tahan lalu kepala 3D (yang jauh digambar dulu)

@@ -854,7 +854,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             NoteType.RIGHT -> 2
             else -> 1
         }
-        if (isBlinkTrackingActive && inputLane == lastNoteHitLane && nowWall - lastNoteHitWallMs < 110L) {
+        if (pressedLane < 0 && isBlinkTrackingActive && inputLane == lastNoteHitLane && nowWall - lastNoteHitWallMs < 110L) {
             return
         }
 

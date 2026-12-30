@@ -23,15 +23,16 @@ internal fun arrangeFourLanes(
 ): List<ChartNote> {
     // Jarak terdekat antar hentakan, supaya Gila dan Expert cepat tapi masih terbaca
     val minGap = when (difficulty) {
-        Difficulty.EXPERT -> 150L
-        Difficulty.GILA -> 200L
+        Difficulty.EXPERT -> 120L
+        Difficulty.GILA -> 160L
         else -> 0L
     }
     var lastTime = -10_000L
     var lastChord = -10_000L
     val relaxed = difficulty == Difficulty.SANTAI || difficulty == Difficulty.NORMAL
     val barMs = beatMs * 4
-    val bars = source.groupBy { it.timeMs }.toSortedMap().entries
+    val dense = difficulty == Difficulty.GILA || difficulty == Difficulty.EXPERT
+    val bars = densify(source, beatMs, difficulty).groupBy { it.timeMs }.toSortedMap().entries
         .groupBy { floor((it.key - beatOffsetMs) / barMs).toInt() }
         .toSortedMap()
 
@@ -87,15 +88,25 @@ internal fun arrangeFourLanes(
             }
 
             val second = if (lane + 2 <= 3) lane + 2 else lane - 2
+            val hold = group.any { it.type == NoteType.HOLD }
+            val end = if (hold) group.maxOf { it.endTimeMs } else time
             // Akor hanya di ketukan, paling sering sekali tiap dua ketukan
             val offBeat = Math.floorMod(time - barStart.toLong(), beatMs.toLong().coerceAtLeast(1L))
             val onBeat = offBeat < 70L || offBeat > beatMs - 70.0
-            val chord = group.size > 1 && onBeat && time - lastChord >= beatMs * 2
+            val chord = group.size > 1 && onBeat && time - lastChord >= beatMs * (if (dense) 0.9 else 2.0)
             if (chord) lastChord = time
+            // Bagian dua jari: deretan not kembar di lajur tetap, seperti game gitar
+            val part = Math.floorMod(bar, 4)
+            val twin = !hold && time - lastTime >= 180L &&
+                ((difficulty == Difficulty.EXPERT && (part == 1 || part == 2)) ||
+                    (difficulty == Difficulty.GILA && part == 2))
             lastTime = time
-            val wanted = if (chord) listOf(lane, second) else listOf(lane)
-            val hold = group.any { it.type == NoteType.HOLD }
-            val end = if (hold) group.maxOf { it.endTimeMs } else time
+            val wanted = when {
+                twin -> listOf(listOf(0, 2), listOf(1, 3), listOf(0, 3))[Math.floorMod(bar, 3)]
+                chord -> listOf(lane, second)
+                else -> listOf(lane)
+            }
+            if (twin) lane = wanted.first()
             for (target in wanted) {
                 val type = when {
                     hold -> NoteType.HOLD
@@ -109,6 +120,35 @@ internal fun arrangeFourLanes(
         }
     }
     return out
+}
+
+/**
+ * Gila dan Expert: isi sela kosong dengan not di setengah ketukan, dan jadikan
+ * not tahan yang pendek sebagai ketukan biasa. Sela panjang (lagu diam) dibiarkan.
+ */
+private fun densify(source: List<ChartNote>, beatMs: Double, difficulty: Difficulty): List<ChartNote> {
+    if (difficulty != Difficulty.GILA && difficulty != Difficulty.EXPERT) return source
+    val notes = source.map {
+        if (it.type == NoteType.HOLD && it.endTimeMs - it.timeMs < 700L) {
+            it.copy(type = NoteType.LEFT, endTimeMs = it.timeMs)
+        } else it
+    }.sortedBy { it.timeMs }
+    val minHole = beatMs * (if (difficulty == Difficulty.EXPERT) 0.9 else 1.4)
+    val half = (beatMs / 2).toLong().coerceAtLeast(150L)
+    val extra = mutableListOf<ChartNote>()
+    var busy = 0L
+    for (i in 0 until notes.size - 1) {
+        busy = maxOf(busy, notes[i].endTimeMs)
+        val next = notes[i + 1].timeMs
+        val hole = next - busy
+        if (hole < minHole || hole > beatMs * 3) continue
+        var t = busy + half
+        while (t <= next - half * 3 / 4) {
+            extra.add(ChartNote(0, t, t, NoteType.LEFT, 0))
+            t += half
+        }
+    }
+    return (notes + extra).sortedBy { it.timeMs }
 }
 
 /** Perkiraan nada (nomor MIDI) sesaat setelah not dipetik, dicari di rentang E3 sampai A5. */

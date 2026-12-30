@@ -4,9 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,7 +24,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -121,7 +118,7 @@ fun HomeStageCanvas(
         val raw = res.openRawResource(R.raw.home_warp).use { it.readBytes() }
         val n = (COLS + 1) * (ROWS + 1)
         HomeArt(
-            poster = load(R.drawable.home_poster),
+            poster = load(R.drawable.home_poster_clean),
             handA = load(R.drawable.home_hand_a).asImageBitmap(),
             handB = load(R.drawable.home_hand_b).asImageBitmap(),
             smoke = load(R.drawable.home_smoke).asImageBitmap(),
@@ -130,15 +127,13 @@ fun HomeStageCanvas(
             crowd = FloatArray(n) { (raw[n + it].toInt() and 0xFF) / 255f },
         )
     }
-    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
-
     Canvas(modifier.fillMaxSize()) {
         val t = timeSec()
         val kick = homeBeatKick(t)
         val limit = controlsTopPx().takeIf { it > 0f } ?: (size.height * 0.72f)
 
         // Poster selebar layar; diperkecil hanya pada layar yang sangat lebar.
-        val top = max(0f, statusTop - 12.dp.toPx())
+        val top = 0f // wallpaper mulai dari ujung paling atas
         var ph = size.width * ART_H / ART_W
         if (ph > size.height * 0.8f) ph = size.height * 0.8f
         val pw = ph * ART_W / ART_H

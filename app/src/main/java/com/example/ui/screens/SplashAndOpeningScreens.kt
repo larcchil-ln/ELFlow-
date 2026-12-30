@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.HomeTitle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -497,6 +498,12 @@ fun TitleScreen(
                     }
                 }
             }
+
+            HomeTitle(
+                timeSec = { timeState.floatValue },
+                reduceFlashes = reduceFlashes,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).height(128.dp),
+            )
 
             // Ruang kosong: poster animatif terlihat di sini
             Spacer(Modifier.weight(1f))

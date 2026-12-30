@@ -320,7 +320,14 @@ fun GameplayScreen(
         }
 
         val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-        Column(
+        // Mode 4 senar: cukup garis progres tipis, supaya tidak menabrak skor
+        if (hud.lanes == 4) androidx.compose.material3.LinearProgressIndicator(
+            progress = { (hud.songTimeMs.toFloat() / hud.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) },
+            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).fillMaxWidth().height(3.dp),
+            color = LaneBlue,
+            trackColor = Color.White.copy(alpha = 0.18f),
+        )
+        if (hud.lanes != 4) Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 44.dp)

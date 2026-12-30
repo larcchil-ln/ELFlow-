@@ -31,7 +31,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /** Lama not meluncur dari ujung atas sampai tombol. */
-private const val TRAVEL_MS = 1600f
+private const val TRAVEL_MS = 1800f
 
 private val LaneColors = listOf(Color(0xFFFF2D3F), Color(0xFF25F055), Color(0xFF1FA2FF), Color(0xFFFFD21F))
 
@@ -79,7 +79,7 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
 
         val w = size.width
         val h = size.height
-        val topY = h * 0.25f
+        val topY = h * 0.17f
         val hitY = h * 0.845f
         val cx = w / 2f
         val topHalf = w * 0.19f
@@ -189,7 +189,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
                     sparks(base, radius, color, (song % 300f) / 300f, lane * 7)
                 }
             }
-            if (head <= 0.01f) continue
+            // Not yang terlewat langsung hilang, tidak meluncur ke bawah tombol
+            if (head <= 0.01f || (!holding && song - n.timeMs > 90f)) continue
             val r = radius * (0.45f + 0.55f * head.coerceAtMost(1f))
             val c = Offset(laneX(lane, head), y(head))
             halo(c, r * 1.7f, color, 0.45f)

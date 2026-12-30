@@ -808,7 +808,7 @@ object AudioChartAnalyzer {
             beatOffsetMs = beatOffsetMs,
             difficulty = difficulty,
             isTutorial = false,
-            notes = if (isBlinkMode) notes else toFourLanes(notes, beatMs),
+            notes = if (isBlinkMode) notes else arrangeFourLanes(notes, pcm, beatMs, beatOffsetMs, difficulty),
             lanes = if (isBlinkMode) 3 else 4,
             bassEnvelope = computeBassEnvelope(pcm),
             lightningTimesMs = lightningList.toLongArray(),

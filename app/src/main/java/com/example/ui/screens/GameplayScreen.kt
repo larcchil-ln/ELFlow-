@@ -247,7 +247,8 @@ fun GameplayScreen(
         if (fresh.isEmpty()) return@LaunchedEffect
         lastJudgementId = fresh.last().id
         val hits = fresh.filter { it.colorType != 3 }
-        if (hits.isNotEmpty()) buzz(HapticFeedbackType.TextHandleMove)
+        // Getar HP tiap not kena maupun meleset
+        buzz(HapticFeedbackType.LongPress)
         for (j in hits) {
             val cx = when (j.lane) {
                 0 -> 0.17f
@@ -275,8 +276,8 @@ fun GameplayScreen(
     }
 
     val shakeIntensity = if (hud.reduceFlashes) 0f else (hud.screenShake + hud.bassPulse * 0.25f)
-    val shakeX = if (shakeIntensity > 0.12f) (sin(timeSec * 58f) * shakeIntensity * 9f).roundToInt() else 0
-    val shakeY = if (shakeIntensity > 0.12f) (cos(timeSec * 51f) * shakeIntensity * 5f).roundToInt() else 0
+    val shakeX = if (shakeIntensity > 0.12f) (sin(timeSec * 58f) * shakeIntensity * 14f).roundToInt() else 0
+    val shakeY = if (shakeIntensity > 0.12f) (cos(timeSec * 51f) * shakeIntensity * 8f).roundToInt() else 0
 
     // Determine mascot blink: mirror player eyes when camera active; react to disc presses in touch mode
     val mascotBlinkLeft = if (blinkActive && eyeFrame.faceDetected) {
@@ -376,7 +377,8 @@ fun GameplayScreen(
                                     change.pressed && !change.previousPressed -> {
                                         pointerStartY[pid] = change.position.y
                                         // Lower ~65% acts as immediate lane disc hit/hold zone
-                                        if (change.position.y >= height * 0.34f) {
+                                        // 4 senar: hanya daerah tombol di bawah yang merespons
+                                        if (change.position.y >= height * (if (hud.lanes == 4) 0.7f else 0.34f)) {
                                             pointerLanes[pid] = lane
                                             onLanePress(lane)
                                             buzz(HapticFeedbackType.TextHandleMove)
@@ -539,9 +541,10 @@ fun GameplayScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             // Left: Score & Combo / Thunder Mode status
-            Column(modifier = Modifier.width(126.dp)) {
+            Column(modifier = Modifier.width(180.dp)) {
                 Text(
                     text = formatScoreId(hud.score),
+                    maxLines = 1,
                     fontFamily = UnboundedFontFamily,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 26.sp,

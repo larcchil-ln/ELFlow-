@@ -896,7 +896,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lastNoteHitLane = note.lane // lajur terakhir
         guideMatchedFlash = 1f
 
+        val offset = songMs - note.timeMs
+        val timing = when {
+            abs(offset) <= 25L -> ""
+            offset < 0 -> "Kecepetan"
+            else -> "Telat"
+        }
         if (note.type == NoteType.HOLD && note.endTimeMs > note.timeMs + 220L) {
+            judgementSeq++
+            _hud.value = _hud.value.copy(
+                latestJudgement = FloatingJudgement(judgementSeq, judgement.label, note.lane, nowWall, note.lane.coerceIn(0, 2), timing),
+            )
             mutableNotes[bestIdx] = note.copy(hitState = HitState.HOLDING)
             holdStarts[note.id] = judgement
             lastHoldTickWallMs = nowWall
@@ -904,12 +914,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             mutableNotes[bestIdx] = note.copy(
                 hitState = if (judgement == Judgement.PERFECT) HitState.PERFECT else HitState.GOOD,
             )
-            val delta = songMs - note.timeMs
-            val timing = when {
-                judgement == Judgement.PERFECT -> ""
-                delta < 0 -> "Kecepetan"
-                else -> "Telat"
-            }
             registerJudgement(judgement, note.lane, note.type, nowWall, timing)
         }
     }
@@ -929,11 +933,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
                 overdriveMeter = (overdriveMeter + 0.085f).coerceAtMost(1f)
                 screenShake = if (_reduceFlashes.value) 0f else {
-                    if (type == NoteType.BOTH || type == NoteType.FIREFLY) 0.52f else 0.22f
+                    if (type == NoteType.BOTH || type == NoteType.FIREFLY) 0.6f else 0.4f
                 }
             }
             Judgement.GREAT -> {
                 greatCount++
+                screenShake = if (_reduceFlashes.value) 0f else 0.35f
                 combo++
                 maxCombo = maxOf(maxCombo, combo)
                 score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
@@ -941,6 +946,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             Judgement.GOOD -> {
                 goodCount++
+                screenShake = if (_reduceFlashes.value) 0f else 0.35f
                 combo++
                 maxCombo = maxOf(maxCombo, combo)
                 score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
@@ -948,6 +954,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             Judgement.MISS -> {
                 missCount++
+                screenShake = if (_reduceFlashes.value) 0f else 0.9f
                 combo = 0
                 sfx.playMiss()
             }

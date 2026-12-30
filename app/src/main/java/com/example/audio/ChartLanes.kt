@@ -21,7 +21,14 @@ internal fun arrangeFourLanes(
     beatOffsetMs: Long,
     difficulty: Difficulty,
 ): List<ChartNote> {
-    val expert = difficulty == Difficulty.EXPERT
+    // Jarak terdekat antar hentakan, supaya Gila dan Expert cepat tapi masih terbaca
+    val minGap = when (difficulty) {
+        Difficulty.EXPERT -> 150L
+        Difficulty.GILA -> 200L
+        else -> 0L
+    }
+    var lastTime = -10_000L
+    var lastChord = -10_000L
     val relaxed = difficulty == Difficulty.SANTAI || difficulty == Difficulty.NORMAL
     val barMs = beatMs * 4
     val bars = source.groupBy { it.timeMs }.toSortedMap().entries
@@ -70,15 +77,26 @@ internal fun arrangeFourLanes(
             // Jeda napas di ketukan terakhir tiap 4 bar
             val breathing = relaxed && Math.floorMod(bar, 4) == 3 && time - barStart >= beatMs * 3
             // Selama menahan not, jari lain dibiarkan (kecuali Expert)
-            val holding = !expert && busyUntil.any { time < it + 120L }
-            if (breathing || holding) return@forEachIndexed
+            val holding = busyUntil.any { time < it + 120L }
+            if (breathing || holding || time - lastTime < minGap) return@forEachIndexed
+
+            // Not cepat hanya boleh pindah satu lajur dari not sebelumnya
+            val previousLane = out.lastOrNull()?.lane
+            if (previousLane != null && time - lastTime < beatMs * 0.75) {
+                lane = lane.coerceIn(previousLane - 1, previousLane + 1).coerceIn(0, 3)
+            }
 
             val second = if (lane + 2 <= 3) lane + 2 else lane - 2
-            val wanted = if (group.size > 1) listOf(lane, second) else listOf(lane)
+            // Akor hanya di ketukan, paling sering sekali tiap dua ketukan
+            val offBeat = Math.floorMod(time - barStart.toLong(), beatMs.toLong().coerceAtLeast(1L))
+            val onBeat = offBeat < 70L || offBeat > beatMs - 70.0
+            val chord = group.size > 1 && onBeat && time - lastChord >= beatMs * 2
+            if (chord) lastChord = time
+            lastTime = time
+            val wanted = if (chord) listOf(lane, second) else listOf(lane)
             val hold = group.any { it.type == NoteType.HOLD }
             val end = if (hold) group.maxOf { it.endTimeMs } else time
             for (target in wanted) {
-                if (time < busyUntil[target] + 80L) continue
                 val type = when {
                     hold -> NoteType.HOLD
                     target == 0 -> NoteType.LEFT

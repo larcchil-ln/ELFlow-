@@ -572,7 +572,7 @@ object AudioChartAnalyzer {
         val strongTimes = merged.keys.toList()
         pickOnsetPeaks(midFlux, thresholdMult = if (isBlinkMode) 1.10f else 1.03f, minGapFrames = minPeakFrames).forEach { fIdx ->
             val q = quantize(fIdx)
-            val audible = frameEnergy[fIdx] > avgSongEnergy * 0.12f
+            val audible = frameEnergy[fIdx] > avgSongEnergy * 0.06f
             if (audible && strongTimes.none { abs(it - q) < beatMs * (if (isBlinkMode) 2.0 else 0.8) }) {
                 merged[q] = Triple(0f, midFlux[fIdx], fIdx)
             }
@@ -640,13 +640,13 @@ object AudioChartAnalyzer {
         for (i in 0 until frameCount) {
             rolling += frameEnergy[i]
             if (i >= window) rolling -= frameEnergy[i - window]
-            if (i >= window && rolling / window >= avgSongEnergy * 0.6f) {
+            if (i >= window && rolling / window >= avgSongEnergy * 0.12f) {
                 introFrame = i - window / 2
                 break
             }
         }
         val firstNoteMs = (introFrame * frameMs).toLong()
-            .coerceIn(3000L, 15_000L)
+            .coerceIn(1500L, 15_000L) // intro gitar atau piano pelan ikut dimainkan
             .coerceAtMost(durationMs / 3)
 
         for (cand in candidates) {

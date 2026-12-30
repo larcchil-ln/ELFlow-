@@ -192,20 +192,60 @@ class SoundEffectsPlayer(context: Context) {
     private val sampleRate = 22050
     private var ambienceRequested: Boolean = false
 
-    fun playHit(perfect: Boolean) {
-        if (!enabled) return
-        playAsync {
-            val dur = if (perfect) 0.13 else 0.09
-            val out = ShortArray((sampleRate * dur).toInt())
-            val f0 = if (perfect) 880.0 else 587.33
-            val f1 = if (perfect) 1318.5 else 784.0
-            for (i in out.indices) {
-                val t = i.toDouble() / sampleRate
-                val env = exp(-t * (if (perfect) 26.0 else 32.0))
-                val s = (sin(2.0 * PI * f0 * t) * 0.55 + sin(2.0 * PI * f1 * t) * 0.35) * env * 0.36
-                out[i] = (s * 32767.0).toInt().coerceIn(-32768, 32767).toShort()
+    // Suara kena/meleset disiapkan sekali lalu diputar ulang, supaya tidak terlambat
+    private val perfectVoices by lazy { voices(tone(0.13, 880.0, 1318.5, 26.0, 0.36)) }
+    private val goodVoices by lazy { voices(tone(0.09, 587.33, 784.0, 32.0, 0.36)) }
+    private val missVoices by lazy { voices(tone(0.16, 146.8, 155.6, 18.0, 0.40)) }
+    private var voiceIndex = 0
+    private val loadedVoices = mutableListOf<AudioTrack>()
+
+    fun prepareGameSounds() {
+        perfectVoices; goodVoices; missVoices
+    }
+
+    fun playHit(perfect: Boolean) = replay(if (perfect) perfectVoices else goodVoices)
+
+    fun playMiss() = replay(missVoices)
+
+    private fun tone(dur: Double, f0: Double, f1: Double, decay: Double, gain: Double) =
+        ShortArray((sampleRate * dur).toInt()) { i ->
+            val t = i.toDouble() / sampleRate
+            val s = (sin(2.0 * PI * f0 * t) * 0.55 + sin(2.0 * PI * f1 * t) * 0.35) * exp(-t * decay) * gain
+            (s * 32767.0).toInt().toShort()
+        }
+
+    private fun voices(data: ShortArray): List<AudioTrack> = List(3) {
+        AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            )
+            .setBufferSizeInBytes(data.size * 2)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .build()
+            .also {
+                it.write(data, 0, data.size)
+                loadedVoices.add(it)
             }
-            out
+    }
+
+    private fun replay(voices: List<AudioTrack>) {
+        if (!enabled) return
+        runCatching {
+            val track = voices[voiceIndex++ % voices.size]
+            track.stop()
+            track.reloadStaticData()
+            track.setVolume(volume)
+            track.play()
         }
     }
 
@@ -322,6 +362,8 @@ class SoundEffectsPlayer(context: Context) {
     }
 
     fun releaseMenuMusic() {
+        loadedVoices.forEach { it.release() }
+        loadedVoices.clear()
         menuPlayer?.release()
         menuPlayer = null
     }

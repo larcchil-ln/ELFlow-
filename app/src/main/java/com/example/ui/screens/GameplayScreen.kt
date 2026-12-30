@@ -180,6 +180,7 @@ fun GameplayScreen(
     onSfxVolume: (Float) -> Unit = {},
     speed: Float = 1f,
     onSpeed: (Float) -> Unit = {},
+    songClock: (() -> Long)? = null,
 ) {
     var showPauseSettings by remember(hud.paused) { androidx.compose.runtime.mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -295,20 +296,21 @@ fun GameplayScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(InkNight)
-            .offset { IntOffset(shakeX, shakeY) },
+            .background(InkNight),
     ) {
         // 1. Panggung konser (lebar penuh, menempel di atas)
-        com.example.ui.components.LiveBandStage(
-            songTimeMs = hud.songTimeMs,
-            bpm = hud.bpm,
-            beatOffsetMs = hud.beatOffsetMs,
-            reduceFlashes = hud.reduceFlashes,
-        )
+        Box(Modifier.fillMaxSize().offset { IntOffset(shakeX, shakeY) }) {
+            com.example.ui.components.LiveBandStage(
+                songTimeMs = hud.songTimeMs,
+                bpm = hud.bpm,
+                beatOffsetMs = hud.beatOffsetMs,
+                reduceFlashes = hud.reduceFlashes,
+            )
+        }
         if (fever > 0) {
             val glow = if (hud.reduceFlashes) 0.14f else 0.14f + fever * 0.05f
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(feverColor.copy(alpha = glow), Color.Transparent, feverColor.copy(alpha = glow)))))
-            Text(
+            if (hud.lanes != 4) Text(
                 text = "FEVER $fever",
                 fontFamily = MetalManiaFontFamily,
                 fontSize = (22 + fever * 4).sp,
@@ -321,8 +323,8 @@ fun GameplayScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = (widthDp * 0.62f).dp)
-                .width(220.dp)
+                .padding(top = 44.dp)
+                .width(if (widthDp < 400) 160.dp else 220.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xCC070920))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -377,7 +379,13 @@ fun GameplayScreen(
 
                                     change.pressed && change.previousPressed -> {
                                         val startY = pointerStartY[pid] ?: change.position.y
-                                        if (pid !in pointerSwiped && startY - change.position.y > swipeThreshold) {
+                                        val held = pointerLanes[pid]
+                                        if (hud.lanes == 4 && held != null && held != lane) {
+                                            onLaneRelease(held)
+                                            pointerLanes[pid] = lane
+                                            onLanePress(lane)
+                                        }
+                                        if (hud.lanes != 4 && pid !in pointerSwiped && startY - change.position.y > swipeThreshold) {
                                             pointerSwiped.add(pid)
                                             onSwipeUpFirefly()
                                             buzz(HapticFeedbackType.LongPress)
@@ -400,7 +408,7 @@ fun GameplayScreen(
                     }
                 },
         ) {
-            if (hud.lanes == 4) com.example.ui.components.Fretboard4(hud, Modifier.fillMaxSize())
+            if (hud.lanes == 4) com.example.ui.components.Fretboard4(hud, Modifier.fillMaxSize().offset { IntOffset(shakeX, shakeY) }, songClock)
             else FretboardCanvas(
                 hud = hud,
                 particles = particles,
@@ -469,7 +477,7 @@ fun GameplayScreen(
             kotlinx.coroutines.delay(1200L)
             shownMilestone = 0
         }
-        if (shownMilestone > 0 && !hud.paused) {
+        if (shownMilestone > 0 && !hud.paused && hud.lanes != 4) {
             androidx.compose.material3.Text(
                 text = "COMBO $shownMilestone!",
                 color = LampYellow,
@@ -480,7 +488,7 @@ fun GameplayScreen(
 
         // 5. Big Floating Judgement Text (PAS! / BAGUS! / TERLEWAT)
         val judgement = hud.latestJudgement
-        if (judgement != null) {
+        if (judgement != null && hud.lanes != 4) {
             val ageMs = (System.currentTimeMillis() - judgement.createdAtMs).coerceAtLeast(0L)
             if (ageMs < 680L) {
                 val frac = ageMs / 680f
@@ -544,7 +552,7 @@ fun GameplayScreen(
                         fontSize = 11.sp,
                         color = LampYellow,
                     )
-                    if (hud.combo > 1) {
+                    if (hud.combo > 1 && hud.lanes != 4) {
                         Text(
                             text = "${hud.combo}x",
                             fontFamily = UnboundedFontFamily,

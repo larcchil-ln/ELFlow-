@@ -535,6 +535,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startGameLoop(chart: SongChart) {
         gameLoopJob?.cancel()
+        runCatching { sfx.prepareGameSounds() }
         gameLoopJob = viewModelScope.launch {
             while (_screen.value == AppScreen.PLAYING) {
                 val nowWall = System.currentTimeMillis()
@@ -778,6 +779,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Posisi lagu saat ini, dibaca layar di setiap frame. */
+    fun songTimeNow(): Long =
+        (audioEngine.currentSongTimeMs() - (storage.totalOffsetMs * audioEngine.speed).toLong()).coerceAtLeast(0L)
+
     /** Multi-touch lane press handler (0=Gold/Left, 1=Red/Center/Both, 2=Tosca/Right). */
     fun onLanePress(lane: Int) {
         val lanes = _hud.value.lanes
@@ -886,6 +891,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             bestAbsDelta <= TimingWindows.GREAT * scale -> Judgement.GREAT
             else -> Judgement.GOOD
         }
+        sfx.playHit(judgement == Judgement.PERFECT)
         lastNoteHitWallMs = nowWall
         lastNoteHitLane = note.lane // lajur terakhir
         guideMatchedFlash = 1f
@@ -943,6 +949,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             Judgement.MISS -> {
                 missCount++
                 combo = 0
+                sfx.playMiss()
             }
         }
 

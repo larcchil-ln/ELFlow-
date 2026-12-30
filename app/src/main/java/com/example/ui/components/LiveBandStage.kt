@@ -20,8 +20,8 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
 
-private const val COLS = 54
-private const val ROWS = 116
+private const val COLS = 36
+private const val ROWS = 78
 
 /**
  * Bagian tubuh yang digerakkan di stage_bg (piksel gambar). Gerakannya kecil dan lokal:

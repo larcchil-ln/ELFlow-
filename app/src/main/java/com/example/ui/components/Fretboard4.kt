@@ -1,7 +1,14 @@
 package com.example.ui.components
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -12,86 +19,155 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.example.model.GameplayHudState
 import com.example.model.HitState
+import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
 /** Lama not meluncur dari ujung atas sampai tombol. */
-private const val TRAVEL_MS = 1800f
+private const val TRAVEL_MS = 1600f
 
-private val LaneColors = listOf(Color(0xFFFF3B4A), Color(0xFF35E05A), Color(0xFF2F9BFF), Color(0xFFFFD02E))
+private val LaneColors = listOf(Color(0xFFFF2D3F), Color(0xFF25F055), Color(0xFF1FA2FF), Color(0xFFFFD21F))
 
-/** Papan gitar 4 lajur yang bersih: not kecil, ekor warna untuk tahan, api saat kena. */
+/** Papan gitar 4 lajur bergaya arena: karbon, neon biru, not 3D, api dan percikan. */
 @Composable
-fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier) {
+fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: (() -> Long)? = null) {
+    // Jam lagu dibaca tepat di tiap frame layar, dan tombol digerakkan dengan pegas
+    val latest = rememberUpdatedState(hud)
+    val clock = rememberUpdatedState(songClock)
+    val songNow = remember { mutableLongStateOf(hud.songTimeMs) }
+    val frame = remember { mutableLongStateOf(0L) }
+    val press = remember { FloatArray(4) }
+    LaunchedEffect(Unit) {
+        val speed = FloatArray(4)
+        var last = 0L
+        while (true) withFrameNanos { ns ->
+            val dt = if (last == 0L) 0f else ((ns - last) / 1_000_000_000f).coerceAtMost(0.032f)
+            last = ns
+            val state = latest.value
+            val t = clock.value?.invoke() ?: state.songTimeMs
+            // Abaikan mundur kecil dari jam audio supaya not tidak bergetar
+            if (t >= songNow.longValue || songNow.longValue - t > 80L) songNow.longValue = t
+            for (lane in 0 until 4) {
+                val target = if (state.laneHeld and (1 shl lane) != 0) 1f else 0f
+                // Dua langkah kecil per frame supaya pegasnya stabil
+                repeat(2) {
+                    speed[lane] += ((target - press[lane]) * 900f - speed[lane] * 30f) * dt / 2f
+                    press[lane] += speed[lane] * dt / 2f
+                }
+            }
+            frame.longValue = ns
+        }
+    }
+    val textPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+    }
+
     Canvas(modifier) {
+        frame.longValue // gambar ulang tiap frame
+        val song = songNow.longValue.toFloat()
+        val now = System.currentTimeMillis()
+
         val w = size.width
         val h = size.height
-        val topY = h * 0.29f
-        val hitY = h * 0.855f
+        val topY = h * 0.25f
+        val hitY = h * 0.845f
         val cx = w / 2f
-        val topHalf = w * 0.23f
-        val hitHalf = w * 0.46f
-        val song = hud.songTimeMs.toFloat()
-        val now = System.currentTimeMillis()
+        val topHalf = w * 0.19f
+        val hitHalf = w * 0.47f
 
         fun half(p: Float) = topHalf + (hitHalf - topHalf) * p
         fun y(p: Float) = topY + (hitY - topY) * p
         fun x(lane: Float, p: Float) = cx - half(p) + half(p) * 2f * (lane / 4f)
         fun laneX(lane: Int, p: Float) = x(lane + 0.5f, p)
-        // Perspektif ringan supaya kecepatan not mudah dibaca
-        fun pos(timeMs: Long) = (1f - (timeMs - song) / TRAVEL_MS).coerceIn(0f, 1.15f).pow(1.3f)
-
-        val board = Path().apply {
-            moveTo(x(0f, 0f), topY)
-            lineTo(x(4f, 0f), topY)
-            lineTo(x(4f, 1.25f), y(1.25f))
-            lineTo(x(0f, 1.25f), y(1.25f))
+        fun pos(timeMs: Long) = (1f - (timeMs - song) / TRAVEL_MS).coerceIn(0f, 1.15f).pow(1.35f)
+        fun strip(a: Float, b: Float) = Path().apply {
+            moveTo(x(a, 0f), topY)
+            lineTo(x(b, 0f), topY)
+            lineTo(x(b, 1.3f), y(1.3f))
+            lineTo(x(a, 1.3f), y(1.3f))
             close()
         }
-        drawPath(board, Brush.verticalGradient(listOf(Color(0xE6101018), Color(0xFF17171F), Color(0xFF0C0C12)), topY, h))
-        for (edge in listOf(0f, 4f)) {
-            val a = Offset(x(edge, 0f), topY)
-            val b = Offset(x(edge, 1.25f), y(1.25f))
-            drawLine(Color(0x553D8BFF), a, b, 12.dp.toPx())
-            drawLine(Color(0xFF9CCBFF), a, b, 2.dp.toPx())
+
+        // Lampu biru menyala di kiri dan kanan papan
+        val beatMs = 60_000f / hud.bpm.coerceAtLeast(60)
+        val pulse = 1f - (((song - hud.beatOffsetMs) / beatMs) % 1f + 1f) % 1f
+        listOf(strip(-0.55f, 0f), strip(4f, 4.55f)).forEach {
+            drawPath(it, Brush.verticalGradient(listOf(Color(0x222F9BFF), Color(0xFF1677FF).copy(alpha = 0.75f + 0.2f * pulse), Color(0x551677FF)), topY, h))
         }
 
-        // Garis fret bergerak mengikuti ketukan
-        val beatMs = 60_000f / hud.bpm.coerceAtLeast(60)
+        // Papan karbon
+        val board = strip(0f, 4f)
+        drawPath(board, Color(0xFF0D0D12))
+        clipPath(board) {
+            val gap = 9.dp.toPx()
+            var d = -h
+            while (d < w + h) {
+                drawLine(Color.White.copy(alpha = 0.045f), Offset(d, topY), Offset(d + h, topY + h), 2.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.03f), Offset(d, topY), Offset(d - h, topY + h), 2.dp.toPx())
+                d += gap
+            }
+            drawRect(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent), topY, topY + h * 0.14f), Offset(0f, topY), Size(w, h * 0.14f))
+        }
+
+        // Sorot warna di lajur yang ditekan, memudar halus saat dilepas
+        for (lane in 0 until 4) {
+            val glow = press[lane].coerceIn(0f, 1f)
+            if (glow > 0.02f) {
+                drawPath(strip(lane.toFloat(), lane + 1f), Brush.verticalGradient(listOf(Color.Transparent, LaneColors[lane].copy(alpha = 0.45f * glow)), y(0.35f), hitY), blendMode = BlendMode.Plus)
+            }
+        }
+
+        // Fret logam bergerak mengikuti ketukan
         val first = ((song - hud.beatOffsetMs) / beatMs).toInt()
         for (n in first - 1..first + (TRAVEL_MS / beatMs).toInt() + 1) {
             val p = pos(hud.beatOffsetMs + (n * beatMs).toLong())
             if (p <= 0f || p >= 1.15f) continue
-            drawLine(Color.White.copy(alpha = if (n % 4 == 0) 0.3f else 0.13f), Offset(x(0f, p), y(p)), Offset(x(4f, p), y(p)), 1.5f.dp.toPx())
+            val strong = n % 4 == 0
+            drawLine(Color.White.copy(alpha = if (strong) 0.65f else 0.28f), Offset(x(0f, p), y(p)), Offset(x(4f, p), y(p)), (if (strong) 3f else 1.5f).dp.toPx() * (0.4f + p))
         }
         for (lane in 0 until 4) {
-            val held = hud.laneHeld and (1 shl lane) != 0
-            drawLine(
-                if (held) LaneColors[lane] else Color.White.copy(alpha = 0.28f),
-                Offset(laneX(lane, 0f), topY), Offset(laneX(lane, 1f), hitY), (if (held) 3f else 1.2f).dp.toPx(),
-            )
+            val from = Offset(laneX(lane, 0f), topY)
+            val to = Offset(laneX(lane, 1.25f), y(1.25f))
+            drawLine(LaneColors[lane].copy(alpha = 0.18f), from, to, 6.dp.toPx())
+            drawLine(Color(0xFFD9DDE8).copy(alpha = 0.75f), from, to, 1.6f.dp.toPx())
         }
-        drawLine(Color.White.copy(alpha = 0.75f), Offset(x(0f, 1f), hitY), Offset(x(4f, 1f), hitY), 2.dp.toPx())
+        for (edge in listOf(0f, 4f)) {
+            val a = Offset(x(edge, 0f), topY)
+            val b = Offset(x(edge, 1.3f), y(1.3f))
+            drawLine(Color(0x663D8BFF), a, b, 14.dp.toPx())
+            drawLine(Color(0xFFE6F2FF), a, b, 3.dp.toPx())
+        }
+        drawLine(Color.White, Offset(x(0f, 1f), hitY), Offset(x(4f, 1f), hitY), 3.dp.toPx())
 
-        val radius = hitHalf / 4f * 0.74f
+        val radius = hitHalf / 4f * 0.8f
 
-        // Tombol
+        // Tombol bundar krom, membal saat ditekan dan dilepas
         for (lane in 0 until 4) {
             val held = hud.laneHeld and (1 shl lane) != 0
-            val r = radius * if (held) 0.94f else 1.04f
-            val c = Offset(laneX(lane, 1f), hitY)
-            val box = Offset(c.x - r, c.y - r * 0.62f)
-            val oval = Size(r * 2f, r * 1.24f)
-            drawOval(Color(0xFF07070B), box, oval)
-            if (held) drawOval(LaneColors[lane].copy(alpha = 0.55f), box, oval)
-            drawOval(Color(0xFFB8BCCB), box, oval, style = Stroke(2.dp.toPx()))
-            drawOval(LaneColors[lane], Offset(c.x - r * 0.62f, c.y - r * 0.38f), Size(r * 1.24f, r * 0.76f), style = Stroke(4.dp.toPx()))
+            val p = press[lane]
+            val color = LaneColors[lane]
+            val c = Offset(laneX(lane, 1f), hitY + 6.dp.toPx() * p)
+            val r = radius * (1f - 0.08f * p)
+            if (p > 0.02f) halo(c, radius * 2.1f, color, 0.8f * p.coerceAtMost(1f))
+            disc(Offset(c.x, hitY + radius * 0.22f), radius * 1.12f, Color(0xFF05050A))
+            disc(c, r * 1.1f, Color(0xFFC9CEDD))
+            disc(c, r * 0.94f, Color(0xFF14141C))
+            disc(c, r * 0.72f, color)
+            disc(c, r * 0.5f, if (held) lerp(color, Color.White, 0.65f) else Color(0xFF101018))
+            disc(c, r * 0.18f, if (held) Color.White else color.copy(alpha = 0.7f))
         }
 
-        // Ekor not tahan lalu kepala not (yang jauh digambar dulu)
+        // Not: ekor tahan lalu kepala 3D (yang jauh digambar dulu)
         val visible = hud.notes.filter {
             (it.hitState == HitState.PENDING || it.hitState == HitState.HOLDING) && it.timeMs - song < TRAVEL_MS
         }.sortedByDescending { it.timeMs }
@@ -104,53 +180,120 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier) {
                 val tail = pos(n.endTimeMs)
                 val from = Offset(laneX(lane, head), y(head))
                 val to = Offset(laneX(lane, tail), y(tail))
-                drawLine(color.copy(alpha = 0.35f), from, to, radius * 0.6f, StrokeCap.Round)
-                drawLine(color, from, to, radius * 0.22f, StrokeCap.Round)
-                if (holding) flame(Offset(laneX(lane, 1f), hitY), radius, color, song / 90f + lane, 0.9f)
+                drawLine(color.copy(alpha = 0.3f), from, to, radius * 0.9f, StrokeCap.Round, blendMode = BlendMode.Plus)
+                drawLine(color, from, to, radius * 0.36f, StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = 0.8f), from, to, radius * 0.1f, StrokeCap.Round)
+                if (holding) {
+                    val base = Offset(laneX(lane, 1f), hitY)
+                    fire(base, radius, color, song / 70f + lane, 1f)
+                    sparks(base, radius, color, (song % 300f) / 300f, lane * 7)
+                }
             }
             if (head <= 0.01f) continue
-            val r = radius * (0.55f + 0.45f * head.coerceAtMost(1f))
+            val r = radius * (0.45f + 0.55f * head.coerceAtMost(1f))
             val c = Offset(laneX(lane, head), y(head))
-            drawOval(Color.Black.copy(alpha = 0.55f), Offset(c.x - r, c.y - r * 0.42f), Size(r * 2f, r * 1.2f))
-            drawOval(color, Offset(c.x - r, c.y - r * 0.6f), Size(r * 2f, r * 1.2f))
-            drawOval(Color.White, Offset(c.x - r * 0.68f, c.y - r * 0.42f), Size(r * 1.36f, r * 0.84f), style = Stroke(r * 0.16f))
-            drawOval(Color.White.copy(alpha = 0.9f), Offset(c.x - r * 0.24f, c.y - r * 0.17f), Size(r * 0.48f, r * 0.3f))
+            halo(c, r * 1.7f, color, 0.45f)
+            disc(c.copy(y = c.y + r * 0.26f), r, lerp(color, Color.Black, 0.65f))
+            disc(c, r, color)
+            disc(c, r * 0.76f, Color.White)
+            disc(c, r * 0.58f, lerp(color, Color.Black, 0.2f))
+            disc(c.copy(y = c.y - r * 0.06f), r * 0.28f, lerp(color, Color.White, 0.8f))
         }
 
-        // Semburan saat kena
+        // Ledakan api, percikan, dan cincin saat kena
         for (j in hud.hitEffects) {
-            val age = (now - j.createdAtMs) / 300f
+            val age = (now - j.createdAtMs) / 420f
             if (j.colorType == 3 || age !in 0f..1f) continue
             val lane = j.lane.coerceIn(0, 3)
+            val color = LaneColors[lane]
             val c = Offset(laneX(lane, 1f), hitY)
-            flame(c, radius, LaneColors[lane], age * 5f, 1f - age)
+            halo(c, radius * (2f + age), color, 1f - age)
+            fire(c, radius, color, age * 9f, 1f - age)
+            sparks(c, radius, color, age, j.id.toInt())
             if (!hud.reduceFlashes) {
-                val grow = 1f + age
-                drawOval(
-                    LaneColors[lane].copy(alpha = 1f - age),
-                    Offset(c.x - radius * grow, c.y - radius * 0.6f * grow),
-                    Size(radius * 2f * grow, radius * 1.2f * grow),
-                    style = Stroke(3.dp.toPx()),
-                )
+                val grow = 1f + age * 1.4f
+                drawOval(Color.White.copy(alpha = 1f - age), Offset(c.x - radius * grow, c.y - radius * 0.6f * grow), Size(radius * 2f * grow, radius * 1.2f * grow), style = Stroke(4.dp.toPx() * (1f - age)))
             }
+        }
+
+        // COMBO dan penilaian di atas papan
+        val last = hud.latestJudgement
+        drawIntoCanvas { canvas ->
+            val c = canvas.nativeCanvas
+            textPaint.setShadowLayer(10.dp.toPx(), 0f, 0f, android.graphics.Color.BLACK)
+            if (hud.combo >= 2) {
+                // Satu penghitung combo: membesar sesaat tiap kena, warnanya naik tiap tingkat
+                val beatPop = if (last != null && last.colorType != 3) 1f - ((now - last.createdAtMs) / 160f).coerceIn(0f, 1f) else 0f
+                textPaint.textSize = 24.dp.toPx() * (1f + 0.25f * beatPop)
+                textPaint.color = when {
+                    hud.combo >= 100 -> 0xFF5CA0FF.toInt()
+                    hud.combo >= 50 -> 0xFFFF4FB0.toInt()
+                    hud.combo >= 25 -> 0xFFFF8A1F.toInt()
+                    else -> 0xFFFFD21F.toInt()
+                }
+                c.drawText("COMBO x${hud.combo}", cx, topY + 34.dp.toPx(), textPaint)
+            }
+            if (last != null && now - last.createdAtMs < 600L) {
+                val pop = 1f + 0.35f * (1f - ((now - last.createdAtMs) / 120f).coerceIn(0f, 1f))
+                val miss = last.colorType == 3
+                val label = when {
+                    miss -> "MISS"
+                    last.label == "HEBAT!" -> "GREAT"
+                    last.label == "BAGUS!" -> "GOOD"
+                    else -> "PERFECT"
+                }
+                textPaint.textSize = 32.dp.toPx() * pop
+                textPaint.color = if (miss) 0xFFFF5566.toInt() else 0xFFF0C8FF.toInt()
+                textPaint.setShadowLayer(16.dp.toPx(), 0f, 0f, if (miss) 0xFF990011.toInt() else 0xFFB33DFF.toInt())
+                c.drawText(label, cx, topY + 70.dp.toPx(), textPaint)
+                if (!miss && last.timing.isNotEmpty()) {
+                    // Biru = kecepetan, oranye = telat
+                    textPaint.textSize = 16.dp.toPx()
+                    textPaint.color = if (last.timing == "Telat") 0xFFFFA03A.toInt() else 0xFF5FD4FF.toInt()
+                    textPaint.setShadowLayer(8.dp.toPx(), 0f, 0f, android.graphics.Color.BLACK)
+                    c.drawText(last.timing, cx, topY + 94.dp.toPx(), textPaint)
+                }
+            }
+            textPaint.clearShadowLayer()
         }
     }
 }
 
-private fun DrawScope.flame(base: Offset, radius: Float, color: Color, phase: Float, strength: Float) {
-    for (k in -1..1) {
-        val height = radius * (2.2f - 0.6f * k * k) * (0.85f + 0.15f * sin(phase * 3.14f + k * 2f)) * (0.4f + 0.6f * strength)
-        val left = base.x + k * radius * 0.45f
+/** Cakram pipih, sesuai sudut pandang papan. */
+private fun DrawScope.disc(c: Offset, r: Float, color: Color) {
+    drawOval(color, Offset(c.x - r, c.y - r * 0.6f), Size(r * 2f, r * 1.2f))
+}
+
+private fun DrawScope.halo(c: Offset, r: Float, color: Color, alpha: Float) {
+    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha.coerceIn(0f, 1f)), Color.Transparent), c, r), r, c, blendMode = BlendMode.Plus)
+}
+
+private fun DrawScope.fire(base: Offset, radius: Float, color: Color, phase: Float, strength: Float) {
+    for (k in -2..2) {
+        val flicker = 0.8f + 0.2f * sin(phase * 3f + k * 2.3f)
+        val height = radius * (4.2f - 0.75f * k * k) * flicker * (0.35f + 0.65f * strength)
+        val left = base.x + k * radius * 0.32f
+        val tip = left + sin(phase * 2f + k) * radius * 0.35f
         val path = Path().apply {
-            moveTo(left - radius * 0.35f, base.y)
-            quadraticTo(left - radius * 0.3f, base.y - height * 0.5f, left + k * radius * 0.2f, base.y - height)
-            quadraticTo(left + radius * 0.3f, base.y - height * 0.5f, left + radius * 0.35f, base.y)
+            moveTo(left - radius * 0.34f, base.y)
+            quadraticTo(left - radius * 0.45f, base.y - height * 0.45f, tip, base.y - height)
+            quadraticTo(left + radius * 0.45f, base.y - height * 0.45f, left + radius * 0.34f, base.y)
             close()
         }
         drawPath(
             path,
-            Brush.verticalGradient(listOf(Color.Transparent, color.copy(alpha = strength), Color.White.copy(alpha = strength)), base.y - height, base.y),
+            Brush.verticalGradient(listOf(Color.Transparent, color.copy(alpha = strength), Color.White.copy(alpha = strength * 0.9f)), base.y - height, base.y),
             blendMode = BlendMode.Plus,
         )
+    }
+}
+
+private fun DrawScope.sparks(base: Offset, radius: Float, color: Color, age: Float, seed: Int) {
+    for (k in 0 until 14) {
+        val angle = -3.14f * (0.08f + 0.84f * (((k * 37 + seed * 11) % 100) / 100f))
+        val speed = radius * (2.5f + ((k * 53 + seed) % 7) * 0.45f)
+        val end = Offset(base.x + cos(angle) * speed * age, base.y + sin(angle) * speed * age + radius * 2.2f * age * age)
+        val start = Offset(end.x - cos(angle) * radius * 0.35f * (1f - age), end.y - sin(angle) * radius * 0.35f * (1f - age))
+        drawLine(lerp(color, Color.White, 0.5f).copy(alpha = 1f - age), start, end, 2.5f.dp.toPx(), StrokeCap.Round, blendMode = BlendMode.Plus)
     }
 }

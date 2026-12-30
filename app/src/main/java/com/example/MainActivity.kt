@@ -295,6 +295,7 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         onSfxVolume = viewModel::setSfxVolume,
                         speed = viewModel.practiceSpeed.collectAsState().value,
                         onSpeed = viewModel::setPracticeSpeed,
+                        songClock = viewModel::songTimeNow,
                     )
 
                     AppScreen.RESULTS -> {

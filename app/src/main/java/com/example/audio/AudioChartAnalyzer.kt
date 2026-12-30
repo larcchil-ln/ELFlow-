@@ -570,10 +570,10 @@ object AudioChartAnalyzer {
 
         // Isi bagian kosong (mis. intro gitar pelan) dengan onset yang lebih lemah
         val strongTimes = merged.keys.toList()
-        pickOnsetPeaks(midFlux, thresholdMult = 1.10f, minGapFrames = minPeakFrames).forEach { fIdx ->
+        pickOnsetPeaks(midFlux, thresholdMult = if (isBlinkMode) 1.10f else 1.03f, minGapFrames = minPeakFrames).forEach { fIdx ->
             val q = quantize(fIdx)
             val audible = frameEnergy[fIdx] > avgSongEnergy * 0.12f
-            if (audible && strongTimes.none { abs(it - q) < beatMs * 2 }) {
+            if (audible && strongTimes.none { abs(it - q) < beatMs * (if (isBlinkMode) 2.0 else 0.8) }) {
                 merged[q] = Triple(0f, midFlux[fIdx], fIdx)
             }
         }
@@ -604,7 +604,7 @@ object AudioChartAnalyzer {
             )
         }
 
-        val minGapMs = if (isBlinkMode) difficulty.minGapBlinkMs else difficulty.minGapTouchMs
+        val minGapMs = if (isBlinkMode) difficulty.minGapBlinkMs else difficulty.minGapTouchMs * 7 / 10
 
         val notes = mutableListOf<ChartNote>()
         var lastNoteStartMs = -minGapMs
@@ -662,7 +662,7 @@ object AudioChartAnalyzer {
                 cand.sectionLoudness < 0.58f -> 0.18f
                 else -> 0.12f
             }
-            if (strength < sectionMinStrength && !dense) continue
+            if (strength < (if (isBlinkMode) sectionMinStrength else sectionMinStrength * 0.45f) && !dense) continue
 
             // Respect minimum gap (Santai 600ms, Normal 400ms, Gila 250ms touch / 350ms blink)
             if (cand.timeMs - lastNoteStartMs < minGapMs) continue

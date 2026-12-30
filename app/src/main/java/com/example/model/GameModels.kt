@@ -173,6 +173,7 @@ data class FloatingJudgement(
     val lane: Int,
     val createdAtMs: Long,
     val colorType: Int, // 0 gold, 1 red, 2 tosca, 3 miss
+    val timing: String = "", // "Kecepetan" / "Telat"
 )
 
 @Immutable

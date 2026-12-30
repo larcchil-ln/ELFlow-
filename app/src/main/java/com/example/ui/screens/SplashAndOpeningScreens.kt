@@ -427,23 +427,28 @@ fun TitleScreen(
     val stormPulse = ((sin(timeSec * 2.2f) + 1f) * 0.5f) * 0.4f
     val menuFlash = if ((timeSec % 6.2f) in 0f..0.28f) (1f - (timeSec % 6.2f) / 0.28f) * 0.72f else 0f
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        MetalStormStageCanvas(
-            cityLightProgress = 0.65f,
-            bassPulse = stormPulse,
-            combo = 0,
-            overdriveActive = false,
-            lightningStrength = menuFlash,
-            lightningSeed = (timeSec / 6.2f).toInt(),
-            reduceFlashes = reduceFlashes,
-            headParallaxX = sin(timeSec * 0.4f) * 0.3f,
-            headParallaxY = 0f,
-            timeSec = timeSec,
-            fretboardHorizonYFrac = 0.62f,
-            showFlamesAtBottom = false,
-            showBandAndCrowd = true,
-            rainIntensity = 0.85f,
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.title_hero),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxWidth(),
         )
+        // Gelapkan bagian bawah supaya logo dan tombol tetap terbaca, plus kilatan halus
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.46f to Color.Transparent,
+                    0.64f to Color.Black.copy(alpha = 0.75f),
+                    1f to Color.Black,
+                ),
+            ),
+        )
+        if (!reduceFlashes) {
+            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = menuFlash * 0.10f + stormPulse * 0.04f)))
+        }
 
         Column(
             modifier = Modifier
@@ -494,17 +499,9 @@ fun TitleScreen(
                 }
             }
 
-            Spacer(Modifier.weight(0.55f))
+            Spacer(Modifier.weight(1f))
 
-            DualEyeMascot(
-                blinkLeft = blinkVal,
-                blinkRight = blinkVal,
-                smile = 0.72f,
-                modifier = Modifier
-                    .fillMaxWidth(0.54f)
-                    .height(108.dp),
-            )
-            MetalStormLogo(fontSizeSp = 68f)
+            MetalStormLogo(fontSizeSp = 56f)
             Text(
                 text = "METAL STORM",
                 fontFamily = UnboundedFontFamily,
@@ -525,7 +522,7 @@ fun TitleScreen(
                 color = if (controlMode == ControlMode.SENTUH) LampYellow else Tosca,
             )
 
-            Spacer(Modifier.weight(0.85f))
+            Spacer(Modifier.height(14.dp))
 
             // Mode Kontrol Selector (Kedip vs Sentuh)
             ControlModeSelector(

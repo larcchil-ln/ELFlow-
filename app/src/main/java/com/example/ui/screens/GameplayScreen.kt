@@ -79,11 +79,9 @@ import com.example.model.HitState
 import com.example.model.NoteType
 import com.example.ui.components.CameraTrackingView
 import com.example.ui.components.DualEyeGuideHud
-import com.example.ui.components.DualEyeMascot
 import com.example.ui.components.ELFlowIconType
 import com.example.ui.components.GlossyButton
 import com.example.ui.components.GlossyVariant
-import com.example.ui.components.MetalStormStageCanvas
 import com.example.ui.components.drawHoldBurst
 import com.example.ui.components.drawHoldFire
 import com.example.ui.components.drawTailFire
@@ -180,6 +178,20 @@ fun GameplayScreen(
     LaunchedEffect(fullHolds) {
         if (fullHolds > 0) buzz(HapticFeedbackType.LongPress)
     }
+    val fever = when {
+        hud.combo >= 100 -> 3
+        hud.combo >= 50 -> 2
+        hud.combo >= 25 -> 1
+        else -> 0
+    }
+    val feverColor = when (fever) {
+        3 -> Color(0xFF2E7BFF)
+        2 -> Color(0xFFE0218A)
+        else -> FireOrange
+    }
+    LaunchedEffect(fever) {
+        if (fever > 0) buzz(HapticFeedbackType.LongPress)
+    }
     var timeSec by remember { mutableFloatStateOf(0f) }
     val particles = remember { mutableStateListOf<SparkParticle>() }
     var lastJudgementId by remember { mutableStateOf(-1L) }
@@ -271,44 +283,28 @@ fun GameplayScreen(
             .background(InkNight)
             .offset { IntOffset(shakeX, shakeY) },
     ) {
-        // 1. Metal Storm Stage Background
-        MetalStormStageCanvas(
-            cityLightProgress = hud.cityLightProgress,
-            bassPulse = hud.bassPulse,
-            combo = hud.combo,
-            overdriveActive = hud.overdriveActive,
-            lightningStrength = hud.lightningStrength,
-            lightningSeed = hud.lightningSeed,
-            reduceFlashes = hud.reduceFlashes,
-            headParallaxX = if (blinkActive) eyeFrame.headX else 0f,
-            headParallaxY = if (blinkActive) eyeFrame.headY else 0f,
-            timeSec = timeSec,
-            fretboardHorizonYFrac = 0.365f,
-            showFlamesAtBottom = true,
-            showBandAndCrowd = true,
-            rainIntensity = 1.0f,
+        // 1. Panggung konser (lebar penuh, menempel di atas)
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.title_hero),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxWidth(),
         )
+        // Lampu panggung berdenyut mengikuti bass
+        if (!hud.reduceFlashes) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xFF6A5CFF).copy(alpha = (hud.bassPulse * 0.22f + fever * 0.03f).coerceIn(0f, 0.35f)), 0.5f to Color.Transparent)))
+        }
 
-        // 2. Dual-Eye Mascot centered between top bar & fretboard horizon
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            DualEyeMascot(
-                blinkLeft = mascotBlinkLeft,
-                blinkRight = mascotBlinkRight,
-                gazeX = if (blinkActive) eyeFrame.gazeX else 0f,
-                gazeY = if (blinkActive) eyeFrame.gazeY else 0f,
-                smile = if (blinkActive && eyeFrame.faceDetected) eyeFrame.smile else 0.7f,
-                wideOpen = blinkActive && eyeFrame.wideOpen,
-                overdriveActive = hud.overdriveActive,
-                isMissFrown = isRecentMiss,
-                modifier = Modifier
-                    .padding(top = 58.dp)
-                    .fillMaxWidth(0.56f)
-                    .height(112.dp),
+        if (fever > 0) {
+            val glow = if (hud.reduceFlashes) 0.14f else 0.14f + fever * 0.05f + hud.bassPulse * 0.08f
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(feverColor.copy(alpha = glow), Color.Transparent, feverColor.copy(alpha = glow)))))
+            Text(
+                text = "FEVER $fever",
+                fontFamily = MetalManiaFontFamily,
+                fontSize = (22 + fever * 4).sp,
+                color = feverColor,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
             )
         }
 
@@ -447,6 +443,7 @@ fun GameplayScreen(
                         .padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = judgement.label,
                         fontFamily = MetalManiaFontFamily,
@@ -455,6 +452,10 @@ fun GameplayScreen(
                         textAlign = TextAlign.Center,
                         letterSpacing = 2.sp,
                     )
+                    if (judgement.timing.isNotEmpty()) {
+                        Text(judgement.timing, color = WarmWhite, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                    }
                 }
             }
         }
@@ -614,7 +615,7 @@ fun GameplayScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (hud.faceLostPaused) {
+                    if (hud.faceLostPaused || hud.resumeCountdown > 0) {
                         Text(
                             text = if (hud.resumeCountdown > 0) "${hud.resumeCountdown}" else "WAJAH HILANG",
                             fontFamily = MetalManiaFontFamily,
@@ -623,7 +624,7 @@ fun GameplayScreen(
                         )
                         Text(
                             text = if (hud.resumeCountdown > 0) {
-                                "Bersiap lanjut…"
+                                "Bersiap. Tekan lagi not yang sedang ditahan."
                             } else {
                                 "Arahkan wajah ke kamera untuk melanjutkan."
                             },
@@ -656,7 +657,9 @@ fun GameplayScreen(
                         }
                     }
 
-                    if (showPauseSettings) {
+                    if (hud.resumeCountdown > 0) {
+                        // tombol disembunyikan selama hitung mundur
+                    } else if (showPauseSettings) {
                         com.example.ui.components.PauseSettings(
                             volume, onVolume, offsetMs, onOffset, fireEnabled, onFire,
                             vibrateEnabled, onVibrate, hud.reduceFlashes, onReduceFlashes,
@@ -719,11 +722,11 @@ private fun FretboardCanvas(
         val h = size.height
 
         // Fretboard perspective geometry matching contoh-metal.png
-        val topY = h * 0.365f
+        val topY = (w * 1.333f * 0.565f).coerceAtMost(h * 0.44f) // tepi depan penonton pada foto
         val hitY = h * 0.865f
         val bottomY = h * 0.965f
-        val topHalfW = w * 0.255f
-        val botHalfW = w * 0.49f
+        val topHalfW = w * 0.17f
+        val botHalfW = w * 0.47f
         val cx = w * 0.5f
 
         fun lerpX(laneFrac: Float, p: Float): Float {
@@ -749,9 +752,9 @@ private fun FretboardCanvas(
             path = deckPath,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF141822).copy(alpha = 0.92f),
-                    Color(0xFF0A0C12).copy(alpha = 0.96f),
-                    Color(0xFF040508),
+                    Color(0xFF151A3A).copy(alpha = 0.90f),
+                    Color(0xFF0A0D24).copy(alpha = 0.95f),
+                    Color(0xFF04050F),
                 ),
                 startY = topY,
                 endY = bottomY,
@@ -817,36 +820,32 @@ private fun FretboardCanvas(
             )
         }
 
-        // 4. Chrome steel outer rails & top horizon bar
-        drawLine(
-            color = ChromeLight,
-            start = Offset(cx - topHalfW, topY),
-            end = Offset(cx + topHalfW, topY),
-            strokeWidth = 4.2f,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            brush = Brush.verticalGradient(
-                colors = listOf(ChromeLight, ChromeMid, ChromeLight),
-                startY = topY,
-                endY = bottomY,
-            ),
-            start = Offset(cx - topHalfW, topY),
-            end = Offset(cx - botHalfW - w * 0.02f, bottomY),
-            strokeWidth = 5.5f,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            brush = Brush.verticalGradient(
-                colors = listOf(ChromeLight, ChromeMid, ChromeLight),
-                startY = topY,
-                endY = bottomY,
-            ),
-            start = Offset(cx + topHalfW, topY),
-            end = Offset(cx + botHalfW + w * 0.02f, bottomY),
-            strokeWidth = 5.5f,
-            cap = StrokeCap.Round,
-        )
+        // 4. Pembatas lajur tipis + rel neon biru seperti lintasan panggung
+        for (edge in 1..2) {
+            drawLine(
+                color = Color(0xFF6F86FF).copy(alpha = 0.22f),
+                start = Offset(lerpX(edge / 3f, 0f), topY),
+                end = Offset(lerpX(edge / 3f, 1f), hitY),
+                strokeWidth = 2f,
+            )
+        }
+        val railGlow = 0.8f + hud.bassPulse * 0.6f
+        for (side in intArrayOf(-1, 1)) {
+            val start = Offset(cx + side * topHalfW, topY)
+            val end = Offset(cx + side * (botHalfW + w * 0.02f), bottomY)
+            drawLine(Color(0xFF2B5BFF).copy(alpha = (0.18f * railGlow).coerceAtMost(1f)), start, end, 26.dp.toPx() * 0.8f, StrokeCap.Round)
+            drawLine(Color(0xFF3D8BFF).copy(alpha = (0.55f * railGlow).coerceAtMost(1f)), start, end, 8.dp.toPx(), StrokeCap.Round)
+            drawLine(Color(0xFFCFE6FF), start, end, 2.5.dp.toPx(), StrokeCap.Round)
+        }
+        // Asap di kedua sisi bawah
+        for (fx in floatArrayOf(0f, w)) {
+            val center = Offset(fx, h * 0.95f + sin(timeSec * 0.8f + fx) * h * 0.008f)
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color(0xFFAFC0FF).copy(alpha = 0.28f), Color.Transparent), center = center, radius = w * 0.34f),
+                radius = w * 0.34f,
+                center = center,
+            )
+        }
 
         // 5. Three 3D Chrome-Rimmed Target Discs at bottom of fretboard (>= 96dp wide)
         val discDepresses = floatArrayOf(hud.discDepressLeft, hud.discDepressCenter, hud.discDepressRight)
@@ -1063,10 +1062,11 @@ private fun FretboardCanvas(
         if (fireEnabled) {
             fun discCenter(lane: Int) = Offset(lerpX(stringCenters[lane], 1f), hitY)
             val holding = booleanArrayOf(hud.holdActiveLeft, hud.holdActiveCenter, hud.holdActiveRight)
-            // Combo 20+: semua tombol ikut menyala
-            if (hud.combo >= 20) {
+            // Fever: semua tombol menyala, makin besar tiap tingkat
+            if (hud.combo >= 25) {
+                val flameScale = if (hud.combo >= 100) 0.75f else if (hud.combo >= 50) 0.6f else 0.45f
                 for (lane in 0..2) {
-                    if (!holding[lane]) drawHoldFire(discCenter(lane), discBaseRx * 0.45f, timeSec + lane, 0f, laneColors[lane])
+                    if (!holding[lane]) drawHoldFire(discCenter(lane), discBaseRx * flameScale, timeSec + lane, 0f, laneColors[lane])
                 }
             }
             for (n in hud.notes) {

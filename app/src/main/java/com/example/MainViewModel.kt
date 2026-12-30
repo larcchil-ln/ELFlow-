@@ -132,6 +132,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var prevWideOpen = false
     private var bothClosedStartMs = 0L
     private var lastFaceSeenMs = 0L
+    private var resumeJob: kotlinx.coroutines.Job? = null
+    private var holdGraceUntilWall = 0L
     private var lastHoldTickWallMs = 0L
     private var lastNoteHitWallMs = 0L
     private var lastNoteHitLane = -1
@@ -186,7 +188,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onSplashFinished() {
         val next = if (storage.hasSeenOpening) AppScreen.TITLE else AppScreen.OPENING
         _screen.value = next
-        updateMenuAmbienceFor(next)
+        if (next == AppScreen.TITLE) {
+            // Riff pembuka dulu, suasana menu menyusul setelah 4 detik
+            sfx.playOpeningChord()
+            viewModelScope.launch {
+                delay(4100L)
+                val now = _screen.value
+                if (now == AppScreen.TITLE || now == AppScreen.SONG_SELECT) updateMenuAmbienceFor(now)
+            }
+        } else {
+            updateMenuAmbienceFor(next)
+        }
     }
 
     fun unlockOpeningAudio() {
@@ -615,7 +627,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if (songMs >= n.endTimeMs - 85L) {
                             mutableNotes[i] = n.copy(hitState = HitState.PERFECT)
                             registerJudgement(Judgement.PERFECT, n.lane, n.type, nowWall)
-                        } else if (!held && songMs > n.timeMs + 220L) {
+                        } else if (!held && songMs > n.timeMs + 220L && nowWall > holdGraceUntilWall) {
                             // Released too early -> dim & break the tail!
                             mutableNotes[i] = n.copy(hitState = HitState.BROKEN_HOLD)
                             registerJudgement(Judgement.MISS, n.lane, n.type, nowWall)
@@ -836,11 +848,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             mutableNotes[bestIdx] = note.copy(
                 hitState = if (judgement == Judgement.PERFECT) HitState.PERFECT else HitState.GOOD,
             )
-            registerJudgement(judgement, note.lane, note.type, nowWall)
+            val delta = songMs - note.timeMs
+            val timing = when {
+                judgement == Judgement.PERFECT -> ""
+                delta < 0 -> "Kecepetan"
+                else -> "Telat"
+            }
+            registerJudgement(judgement, note.lane, note.type, nowWall, timing)
         }
     }
 
-    private fun registerJudgement(judgement: Judgement, lane: Int, type: NoteType, nowWall: Long) {
+    private fun registerJudgement(judgement: Judgement, lane: Int, type: NoteType, nowWall: Long, timing: String = "") {
         val overdriveMult = if (nowWall < overdriveEndMs) 2f else 1f
         val diffMult = currentAnalyzed?.chart?.difficulty?.scoreMultiplier ?: 1f
 
@@ -879,7 +897,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         judgementSeq++
         _hud.value = _hud.value.copy(
-            latestJudgement = FloatingJudgement(judgementSeq, label, lane, nowWall, colorType),
+            latestJudgement = FloatingJudgement(judgementSeq, label, lane, nowWall, colorType, timing),
         )
     }
 
@@ -938,6 +956,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pauseGame() {
         if (_screen.value != AppScreen.PLAYING) return
+        resumeJob?.cancel()
         audioEngine.pause()
         touchLaneHeldCount.fill(0)
         _hud.value = _hud.value.copy(paused = true, faceLostPaused = false, resumeCountdown = 0)
@@ -945,9 +964,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resumeGame() {
         if (_screen.value != AppScreen.PLAYING) return
-        lastFaceSeenMs = System.currentTimeMillis()
-        _hud.value = _hud.value.copy(paused = false, faceLostPaused = false, resumeCountdown = 0)
-        audioEngine.resume()
+        resumeJob?.cancel()
+        resumeJob = viewModelScope.launch {
+            for (c in 3 downTo 1) {
+                _hud.value = _hud.value.copy(paused = true, faceLostPaused = false, resumeCountdown = c)
+                delay(700L)
+            }
+            lastFaceSeenMs = System.currentTimeMillis()
+            holdGraceUntilWall = lastFaceSeenMs + 900L
+            _hud.value = _hud.value.copy(paused = false, resumeCountdown = 0)
+            audioEngine.resume()
+        }
     }
 
     fun handleAppPaused() {
@@ -962,6 +989,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun stopGameplay() {
+        resumeJob?.cancel()
+        holdGraceUntilWall = 0L
         countdownJob?.cancel()
         gameLoopJob?.cancel()
         touchLaneHeldCount.fill(0)

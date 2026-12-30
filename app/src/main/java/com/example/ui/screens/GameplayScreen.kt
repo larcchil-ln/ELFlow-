@@ -49,6 +49,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -160,6 +166,7 @@ fun GameplayScreen(
     volume: Float = 1f,
     onVolume: (Float) -> Unit = {},
     onChooseSong: () -> Unit = {},
+    songTitle: String = "",
     offsetMs: Int = 0,
     onOffset: (Int) -> Unit = {},
     fireEnabled: Boolean = true,
@@ -239,11 +246,11 @@ fun GameplayScreen(
                 else -> 0.50f
             }
             val color = when (j.lane) {
-                0 -> LampYellow
-                2 -> Tosca
-                else -> Coral
+                0 -> LaneGreen
+                2 -> LaneBlue
+                else -> LaneRed
             }
-            spawnSparks(particles, cx, 0.855f, color, count = 9)
+            spawnSparks(particles, cx, 0.86f, color, count = 9)
         }
     }
 
@@ -252,9 +259,9 @@ fun GameplayScreen(
         if (hud.paused) return@LaunchedEffect
         val tickBucket = (timeSec * 12f).toInt()
         if (tickBucket % 2 == 0) {
-            if (hud.holdActiveLeft) spawnSparks(particles, 0.17f, 0.84f, LampYellow, count = 2)
-            if (hud.holdActiveCenter) spawnSparks(particles, 0.50f, 0.84f, Coral, count = 2)
-            if (hud.holdActiveRight) spawnSparks(particles, 0.83f, 0.84f, Tosca, count = 2)
+            if (hud.holdActiveLeft) spawnSparks(particles, 0.212f, 0.86f, LaneGreen, count = 2)
+            if (hud.holdActiveCenter) spawnSparks(particles, 0.50f, 0.86f, LaneRed, count = 2)
+            if (hud.holdActiveRight) spawnSparks(particles, 0.788f, 0.86f, LaneBlue, count = 2)
         }
     }
 
@@ -285,11 +292,11 @@ fun GameplayScreen(
     ) {
         // 1. Panggung konser (lebar penuh, menempel di atas)
         androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.title_hero),
+            painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.stage_bg),
             contentDescription = null,
-            contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             alignment = Alignment.TopCenter,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
         )
         // Lampu panggung berdenyut mengikuti bass
         if (!hud.reduceFlashes) {
@@ -305,6 +312,28 @@ fun GameplayScreen(
                 fontSize = (22 + fever * 4).sp,
                 color = feverColor,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+            )
+        }
+
+        val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = (widthDp * 0.62f).dp)
+                .width(220.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xCC070920))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(songTitle, color = WarmWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text("${clock(hud.songTimeMs)} / ${clock(hud.durationMs)}", color = SoftBlueGrey, fontSize = 11.sp)
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (hud.songTimeMs.toFloat() / hud.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+                color = LaneBlue,
+                trackColor = Color.White.copy(alpha = 0.18f),
             )
         }
 
@@ -717,16 +746,19 @@ private fun FretboardCanvas(
     fireEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val deck = ImageBitmap.imageResource(com.example.R.drawable.button_deck)
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
 
         // Fretboard perspective geometry matching contoh-metal.png
         val topY = (w * 1.333f * 0.565f).coerceAtMost(h * 0.44f) // tepi depan penonton pada foto
-        val hitY = h * 0.865f
-        val bottomY = h * 0.965f
+        val deckH = w * 364f / 1086f
+        val deckTop = h - deckH
+        val hitY = deckTop + deckH * 0.47f // tepat di tengah tombol
+        val bottomY = h
         val topHalfW = w * 0.17f
-        val botHalfW = w * 0.47f
+        val botHalfW = w * 0.432f // ujung lajur pas dengan tombol
         val cx = w * 0.5f
 
         fun lerpX(laneFrac: Float, p: Float): Float {
@@ -767,7 +799,14 @@ private fun FretboardCanvas(
             (hud.hitFlashCenter + if (hud.holdActiveCenter) 0.45f else 0f).coerceAtMost(1f),
             (hud.hitFlashRight + if (hud.holdActiveRight) 0.45f else 0f).coerceAtMost(1f),
         )
-        val laneColors = arrayOf(LampYellow, Coral, Tosca)
+        val laneColors = arrayOf(LaneGreen, LaneRed, LaneBlue)
+        // Lampu sorot bergerak mengikuti bass
+        for (i in 0..3) {
+            val from = Offset(w * (0.1f + i * 0.27f), 0f)
+            val to = Offset(from.x + sin(timeSec * (0.7f + i * 0.15f) + i) * w * 0.3f, topY)
+            val beam = if (i % 2 == 0) LaneBlue else Color(0xFFE0218A)
+            if (!hud.reduceFlashes) drawLine(beam.copy(alpha = 0.07f + hud.bassPulse * 0.12f), from, to, w * 0.06f, StrokeCap.Round)
+        }
         for (lane in 0..2) {
             val g = laneGlows[lane]
             if (g > 0.03f) {
@@ -847,33 +886,45 @@ private fun FretboardCanvas(
             )
         }
 
-        // 5. Three 3D Chrome-Rimmed Target Discs at bottom of fretboard (>= 96dp wide)
+        // 5. Tombol 3D: gambar deck, turun saat ditekan
+        drawImage(deck, dstOffset = IntOffset(0, deckTop.roundToInt()), dstSize = IntSize(w.roundToInt(), deckH.roundToInt()))
         val discDepresses = floatArrayOf(hud.discDepressLeft, hud.discDepressCenter, hud.discDepressRight)
         val discFlashes = floatArrayOf(hud.hitFlashLeft, hud.hitFlashCenter, hud.hitFlashRight)
-        val discBaseRx = (w * 0.148f).coerceAtLeast(48.dp.toPx()) // total width >= 96dp!
-        val discBaseRy = discBaseRx * 0.50f
-        val discDepth = discBaseRy * 0.38f
-
-        val discTopColors = arrayOf(LampYellow, Coral, Tosca)
-        val discSideColors = arrayOf(LampShadowBrown, CoralDeep, ToscaDeep)
-        val discLightColors = arrayOf(LampYellowLight, CoralLight, ToscaLight)
-
+        val holds = booleanArrayOf(hud.holdActiveLeft, hud.holdActiveCenter, hud.holdActiveRight)
+        val discBaseRx = w * 0.115f
+        val discBaseRy = discBaseRx * 0.57f
+        val btnX = intArrayOf(231, 544, 855)
+        val btnY = intArrayOf(167, 178, 168)
+        val k = w / 1086f
+        val sk = deck.width / 1086f
         for (lane in 0..2) {
-            val dcx = lerpX(stringCenters[lane], 1.0f)
-            val dcy = hitY + discDepresses[lane] * 9.dp.toPx()
-            draw3DPuckDisc(
-                cx = dcx,
-                cy = dcy,
-                rx = discBaseRx,
-                ry = discBaseRy,
-                depth = discDepth * (1f - discDepresses[lane] * 0.45f),
-                topColor = discTopColors[lane],
-                sideColor = discSideColors[lane],
-                rimColor = if (discFlashes[lane] > 0.15f) Color.White else ChromeLight,
-                centerColor = discTopColors[lane],
-                glowAlpha = discFlashes[lane].coerceIn(0f, 1f),
-                isTarget = true,
-            )
+            val press = maxOf(discDepresses[lane], if (holds[lane]) 1f else 0f).coerceIn(0f, 1f)
+            val center = Offset(btnX[lane] * k, deckTop + btnY[lane] * k)
+            val rx = 129f * k
+            val ry = 74f * k
+            val sink = press * 9.dp.toPx()
+            if (press > 0.05f) {
+                drawOval(Color(0xFF02030A), Offset(center.x - rx, center.y - ry), Size(rx * 2f, ry * 2f))
+                val oval = Path().apply { addOval(Rect(center.x - rx, center.y - ry + sink, center.x + rx, center.y + ry + sink)) }
+                clipPath(oval) {
+                    drawImage(
+                        deck,
+                        srcOffset = IntOffset(((btnX[lane] - 129) * sk).roundToInt(), ((btnY[lane] - 74) * sk).roundToInt()),
+                        srcSize = IntSize((258 * sk).roundToInt(), (148 * sk).roundToInt()),
+                        dstOffset = IntOffset((center.x - rx).roundToInt(), (center.y - ry + sink).roundToInt()),
+                        dstSize = IntSize((rx * 2f).roundToInt(), (ry * 2f).roundToInt()),
+                    )
+                }
+            }
+            val glow = maxOf(press, discFlashes[lane]).coerceIn(0f, 1f)
+            if (glow > 0.05f) {
+                drawOval(
+                    brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.7f * glow), laneColors[lane].copy(alpha = 0.5f * glow), Color.Transparent), center = Offset(center.x, center.y + sink), radius = rx * 1.3f),
+                    topLeft = Offset(center.x - rx * 1.3f, center.y - ry * 1.3f + sink),
+                    size = Size(rx * 2.6f, ry * 2.6f),
+                    blendMode = BlendMode.Plus,
+                )
+            }
         }
 
         // 6. Long HOLD Note Tails drawn beneath the puck heads
@@ -899,9 +950,9 @@ private fun FretboardCanvas(
             val yEnd = yForP(pEnd)
 
             val tailBaseColor = when (n.lane) {
-                0 -> LampYellow
-                2 -> Tosca
-                else -> Coral
+                0 -> LaneGreen
+                2 -> LaneBlue
+                else -> LaneRed
             }
             val tailColor = if (isBroken) tailBaseColor.copy(alpha = 0.25f) else tailBaseColor
             val halfWStart = (w * 0.044f) * (0.45f + 0.55f * pStart)
@@ -1028,19 +1079,19 @@ private fun FretboardCanvas(
 
                 else -> {
                     val topC = when (laneIdx) {
-                        0 -> LampYellow
-                        2 -> Tosca
-                        else -> Coral
+                        0 -> LaneGreen
+                        2 -> LaneBlue
+                        else -> LaneRed
                     }
                     val sideC = when (laneIdx) {
-                        0 -> LampShadowBrown
-                        2 -> ToscaDeep
-                        else -> CoralDeep
+                        0 -> LaneGreenDeep
+                        2 -> LaneBlueDeep
+                        else -> LaneRedDeep
                     }
                     val rimC = when (laneIdx) {
-                        0 -> LampYellowLight
-                        2 -> ToscaLight
-                        else -> CoralLight
+                        0 -> LaneGreenLight
+                        2 -> LaneBlueLight
+                        else -> LaneRedLight
                     }
                     draw3DPuckDisc(
                         cx = nx,
@@ -1093,6 +1144,15 @@ private fun FretboardCanvas(
             }
         }
 
+        // Semburan tiap ketukan yang kena, seperti Guitar Hero
+        hud.latestJudgement?.let { j ->
+            val age = (System.currentTimeMillis() - j.createdAtMs) / 380f
+            if (j.colorType != 3 && age in 0f..1f) {
+                val lane = j.lane.coerceIn(0, 2)
+                drawHoldBurst(Offset(lerpX(stringCenters[lane], 1f), hitY), discBaseRx * 0.75f, age, laneColors[lane], hud.reduceFlashes || !fireEnabled)
+            }
+        }
+
         // 8. Hit Sparks (capped at MAX_PARTICLES for locked 60fps)
         for (p in particles) {
             val alpha = (p.life / p.maxLife).coerceIn(0f, 1f)
@@ -1123,99 +1183,37 @@ private fun DrawScope.draw3DPuckDisc(
     glowAlpha: Float,
     isTarget: Boolean,
 ) {
-    // Hit glow halo beneath target/note
+    val face = Size(rx * 2f, ry * 2f)
     if (glowAlpha > 0.05f) {
-        drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(topColor.copy(alpha = 0.55f * glowAlpha), Color.Transparent),
-                center = Offset(cx, cy),
-                radius = rx * 1.45f,
-            ),
-            topLeft = Offset(cx - rx * 1.45f, cy - ry * 1.45f),
-            size = Size(rx * 2.9f, ry * 2.9f),
-        )
+        drawOval(topColor.copy(alpha = 0.35f * glowAlpha), Offset(cx - rx * 1.3f, cy - ry * 1.3f), Size(rx * 2.6f, ry * 2.6f))
     }
-
-    // Extruded bottom 3D cylinder rim
+    // bayangan, badan logam, bibir krom
+    drawOval(Color.Black.copy(alpha = 0.55f), Offset(cx - rx, cy - ry + depth * 2f), face)
+    drawOval(sideColor, Offset(cx - rx, cy - ry + depth), face)
+    drawOval(Brush.verticalGradient(listOf(Color.White, Color(0xFF7D86A8), Color(0xFF2A2F4A)), cy - ry, cy + ry), Offset(cx - rx, cy - ry), face)
+    // kubah berwarna + cincin neon
     drawOval(
-        color = sideColor,
-        topLeft = Offset(cx - rx, cy - ry + depth),
-        size = Size(rx * 2f, ry * 2f),
+        Brush.radialGradient(listOf(topColor, sideColor), center = Offset(cx, cy - ry * 0.2f), radius = rx),
+        Offset(cx - rx * 0.86f, cy - ry * 0.82f), Size(rx * 1.72f, ry * 1.64f),
     )
-
-    // Outer chrome/bright bezel ring
-    drawOval(
-        color = rimColor,
-        topLeft = Offset(cx - rx, cy - ry),
-        size = Size(rx * 2f, ry * 2f),
-    )
-
-    // Main colored face
-    val pad = rx * 0.10f
-    val padY = ry * 0.16f
-    drawOval(
-        color = topColor,
-        topLeft = Offset(cx - rx + pad, cy - ry + padY),
-        size = Size((rx - pad) * 2f, (ry - padY) * 2f),
-    )
-
-    // Dark recessed center groove (like Guitar Hero target & contoh-final.png!)
-    val innerRx = rx * 0.56f
-    val innerRy = ry * 0.56f
-    drawOval(
-        color = InkNight,
-        topLeft = Offset(cx - innerRx, cy - innerRy),
-        size = Size(innerRx * 2f, innerRy * 2f),
-    )
-
-    // Bright center bullseye dot
-    val dotRx = rx * 0.28f
-    val dotRy = ry * 0.28f
-    drawOval(
-        color = centerColor,
-        topLeft = Offset(cx - dotRx, cy - dotRy),
-        size = Size(dotRx * 2f, dotRy * 2f),
-    )
-
-    // Subtle metallic outer rim stroke for targets
-    if (isTarget) {
-        drawOval(
-            color = ChromeLight.copy(alpha = 0.72f),
-            topLeft = Offset(cx - rx, cy - ry),
-            size = Size(rx * 2f, ry * 2f),
-            style = Stroke(width = 2.6f),
-        )
-    }
+    drawOval(Color.White, Offset(cx - rx * 0.56f, cy - ry * 0.52f), Size(rx * 1.12f, ry * 1.04f), style = Stroke(width = rx * 0.11f))
+    drawOval(Color.White.copy(alpha = 0.35f), Offset(cx - rx * 0.5f, cy - ry * 0.72f), Size(rx, ry * 0.4f))
 }
 
-private fun spawnSparks(
-    pool: MutableList<SparkParticle>,
-    nx: Float,
-    ny: Float,
-    color: Color,
-    count: Int,
-) {
-    repeat(count) {
-        if (pool.size >= MAX_PARTICLES) {
-            pool.removeAt(0)
-        }
-        val angle = Random.nextFloat() * PI.toFloat() * 1.1f + PI.toFloat() * 0.95f
-        val speed = 0.22f + Random.nextFloat() * 0.45f
-        val maxLife = 0.26f + Random.nextFloat() * 0.22f
-        pool.add(
-            SparkParticle(
-                x = nx + (Random.nextFloat() - 0.5f) * 0.08f,
-                y = ny + (Random.nextFloat() - 0.5f) * 0.02f,
-                vx = cos(angle) * speed * 0.7f,
-                vy = sin(angle) * speed * 0.9f,
-                color = if (Random.nextBoolean()) color else ChromeLight,
-                life = maxLife,
-                maxLife = maxLife,
-                radius = 4f + Random.nextFloat() * 5.5f,
-            ),
-        )
-    }
+private fun clock(ms: Long): String {
+    val sec = ms.coerceAtLeast(0L) / 1000L
+    return "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
 }
+
+private val LaneGreen = Color(0xFF2BE53B)
+private val LaneGreenDeep = Color(0xFF0B6B1A)
+private val LaneGreenLight = Color(0xFFB8FFC0)
+private val LaneRed = Color(0xFFFF2B3D)
+private val LaneRedDeep = Color(0xFF7A0714)
+private val LaneRedLight = Color(0xFFFFB3BA)
+private val LaneBlue = Color(0xFF1F8BFF)
+private val LaneBlueDeep = Color(0xFF0A2E8A)
+private val LaneBlueLight = Color(0xFFB5DBFF)
 
 private fun formatScoreId(score: Int): String {
     val s = score.coerceAtLeast(0).toString()

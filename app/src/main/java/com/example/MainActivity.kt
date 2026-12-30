@@ -294,6 +294,7 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         volume = viewModel.volume.collectAsState().value,
                         onVolume = viewModel::setVolume,
                         onChooseSong = viewModel::openSongSelect,
+                        songTitle = viewModel.currentSongTitle.collectAsState().value,
                         offsetMs = viewModel.manualOffsetMs.collectAsState().value,
                         onOffset = viewModel::saveManualOffset,
                         fireEnabled = viewModel.fireEffects.collectAsState().value,

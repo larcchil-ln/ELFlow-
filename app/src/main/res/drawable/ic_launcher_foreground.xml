@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Scale into adaptive safe zone (~64% centered) -->
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.64"
+        android:scaleY="0.64"
+        android:translateY="4">
+
+        <!-- Eye drop shadow -->
+        <group android:translateY="29.5">
+            <path
+                android:fillColor="#FF8A3208"
+                android:strokeColor="#FF8A3208"
+                android:strokeWidth="54"
+                android:strokeLineJoin="round"
+                android:pathData="M92,262Q256,108 420,262Q256,385.2 92,262Z" />
+        </group>
+
+        <!-- Eye golden 3D rim -->
+        <group android:translateY="3.5">
+            <path
+                android:strokeWidth="54"
+                android:strokeLineJoin="round"
+                android:pathData="M92,262Q256,108 420,262Q256,385.2 92,262Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="256"
+                        android:startY="185"
+                        android:endX="256"
+                        android:endY="324">
+                        <item android:offset="0.0" android:color="#FFFFF3A6" />
+                        <item android:offset="0.5" android:color="#FFFFC22E" />
+                        <item android:offset="1.0" android:color="#FFE86A17" />
+                    </gradient>
+                </aapt:attr>
+                <aapt:attr name="android:strokeColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="256"
+                        android:startY="158"
+                        android:endX="256"
+                        android:endY="350">
+                        <item android:offset="0.0" android:color="#FFFFF3A6" />
+                        <item android:offset="0.5" android:color="#FFFFC22E" />
+                        <item android:offset="1.0" android:color="#FFE86A17" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+
+            <!-- Sclera white -->
+            <path
+                android:strokeColor="#FF141843"
+                android:strokeWidth="10"
+                android:strokeLineJoin="round"
+                android:pathData="M92,262Q256,108 420,262Q256,385.2 92,262Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="radial"
+                        android:centerX="256"
+                        android:centerY="235"
+                        android:gradientRadius="165">
+                        <item android:offset="0.0" android:color="#FFFFFFFF" />
+                        <item android:offset="1.0" android:color="#FFAFC3F0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+
+            <!-- Clipped iris -->
+            <group>
+                <clip-path android:pathData="M92,262Q256,108 420,262Q256,385.2 92,262Z" />
+                <path
+                    android:strokeColor="#FF06324A"
+                    android:strokeWidth="7"
+                    android:pathData="M256,184A78,78 0 1,0 256,340A78,78 0 1,0 256,184Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:type="radial"
+                            android:centerX="256"
+                            android:centerY="293"
+                            android:gradientRadius="109">
+                            <item android:offset="0.0" android:color="#FFB8FFF2" />
+                            <item android:offset="0.45" android:color="#FF22DCC4" />
+                            <item android:offset="1.0" android:color="#FF075A78" />
+                        </gradient>
+                    </aapt:attr>
+                </path>
+                <!-- Pupil -->
+                <path
+                    android:fillColor="#FF080A20"
+                    android:pathData="M256,227A35,35 0 1,0 256,297A35,35 0 1,0 256,227Z" />
+                <!-- Main specular -->
+                <path
+                    android:fillColor="#FFFFFFFF"
+                    android:pathData="M285,212A20,20 0 1,0 285,252A20,20 0 1,0 285,212Z" />
+                <!-- Secondary specular -->
+                <path
+                    android:fillColor="#CCFFFFFF"
+                    android:pathData="M229,282A9,9 0 1,0 229,300A9,9 0 1,0 229,282Z" />
+            </group>
+        </group>
+
+        <!-- Wave shadow -->
+        <group android:translateY="16">
+            <path
+                android:fillColor="#00000000"
+                android:strokeColor="#FF6E0F35"
+                android:strokeWidth="40"
+                android:strokeLineCap="round"
+                android:pathData="M76,420C140,368 196,368 256,420C316,472 372,472 436,420" />
+        </group>
+
+        <!-- Wave main -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:pathData="M76,420C140,368 196,368 256,420C316,472 372,472 436,420">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="256"
+                    android:startY="380"
+                    android:endX="256"
+                    android:endY="460">
+                    <item android:offset="0.0" android:color="#FFFFF3A6" />
+                    <item android:offset="0.5" android:color="#FFFFC22E" />
+                    <item android:offset="1.0" android:color="#FFE86A17" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Wave highlight -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#CCFFF9D0"
+            android:strokeWidth="7"
+            android:strokeLineCap="round"
+            android:pathData="M82,412C140,368 196,368 256,418C316,466 372,466 430,412" />
+
+        <!-- Four-point sparkles -->
+        <path
+            android:fillColor="#FFFFF6C2"
+            android:pathData="M88,79.4Q88,110 118.6,110Q88,110 88,140.6Q88,110 57.4,110Q88,110 88,79.4Z" />
+        <path
+            android:fillColor="#FFFFF6C2"
+            android:pathData="M428,68.6Q428,96 455.4,96Q428,96 428,123.4Q428,96 400.6,96Q428,96 428,68.6Z" />
+        <path
+            android:fillColor="#FFFFF6C2"
+            android:pathData="M448,309.8Q448,330 468.2,330Q448,330 448,350.2Q448,330 427.8,330Q448,330 448,309.8Z" />
+    </group>
+</vector>

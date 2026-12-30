@@ -1,0 +1,203 @@
+package com.example.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.model.ControlMode
+import com.example.model.Difficulty
+import com.example.model.EyeCalibration
+import com.example.model.SongRecord
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Lightweight on-device persistence for calibration, offsets, control mode,
+ * Metal Storm settings (reduce flashes, blink-in-touch, rhythm test), and song records.
+ */
+class LocalGameStorage(context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("elflow_prefs", Context.MODE_PRIVATE)
+
+    var hasSeenOpening: Boolean
+        get() = prefs.getBoolean(KEY_SEEN_OPENING, false)
+        set(value) = prefs.edit().putBoolean(KEY_SEEN_OPENING, value).apply()
+
+    var hasCompletedTutorial: Boolean
+        get() = prefs.getBoolean(KEY_DONE_TUTORIAL, false)
+        set(value) = prefs.edit().putBoolean(KEY_DONE_TUTORIAL, value).apply()
+
+    var soundEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SOUND_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_SOUND_ENABLED, value).apply()
+
+    var controlMode: ControlMode
+        get() = runCatching {
+            ControlMode.valueOf(prefs.getString(KEY_CONTROL_MODE, ControlMode.KEDIP.name) ?: ControlMode.KEDIP.name)
+        }.getOrDefault(ControlMode.KEDIP)
+        set(value) = prefs.edit().putString(KEY_CONTROL_MODE, value.name).apply()
+
+    /** Default OFF: "Aktifkan kedip di mode sentuh" */
+    var blinkInTouchMode: Boolean
+        get() = prefs.getBoolean(KEY_BLINK_IN_TOUCH, false)
+        set(value) = prefs.edit().putBoolean(KEY_BLINK_IN_TOUCH, value).apply()
+
+    /** Accessibility option: "Kurangi kilatan" */
+    var reduceFlashes: Boolean
+        get() = prefs.getBoolean(KEY_REDUCE_FLASHES, false)
+        set(value) = prefs.edit().putBoolean(KEY_REDUCE_FLASHES, value).apply()
+
+    /** Rhythm test click track on every note: "Uji ritme" */
+    var rhythmTestMode: Boolean
+        get() = prefs.getBoolean(KEY_RHYTHM_TEST, false)
+        set(value) = prefs.edit().putBoolean(KEY_RHYTHM_TEST, value).apply()
+
+    var latencyOffsetMs: Int
+        get() = prefs.getInt(KEY_LATENCY_OFFSET, 0)
+        set(value) = prefs.edit().putInt(KEY_LATENCY_OFFSET, value.coerceIn(-300, 300)).apply()
+
+    var manualOffsetMs: Int
+        get() = prefs.getInt(KEY_MANUAL_OFFSET, 0)
+        set(value) = prefs.edit().putInt(KEY_MANUAL_OFFSET, value.coerceIn(-250, 250)).apply()
+
+    val totalOffsetMs: Int
+        get() = latencyOffsetMs + manualOffsetMs
+
+    fun loadCalibration(): EyeCalibration {
+        val raw = prefs.getString(KEY_CALIBRATION, null) ?: return EyeCalibration()
+        return runCatching {
+            val obj = JSONObject(raw)
+            EyeCalibration(
+                leftOpen = obj.optDouble("leftOpen", 0.08).toFloat(),
+                leftClosed = obj.optDouble("leftClosed", 0.72).toFloat(),
+                rightOpen = obj.optDouble("rightOpen", 0.08).toFloat(),
+                rightClosed = obj.optDouble("rightClosed", 0.72).toFloat(),
+                leftCloseThresh = obj.optDouble("leftCloseThresh", 0.44).toFloat(),
+                leftOpenThresh = obj.optDouble("leftOpenThresh", 0.28).toFloat(),
+                rightCloseThresh = obj.optDouble("rightCloseThresh", 0.44).toFloat(),
+                rightOpenThresh = obj.optDouble("rightOpenThresh", 0.28).toFloat(),
+                wideThresh = obj.optDouble("wideThresh", 0.36).toFloat(),
+                swapLeftRight = obj.optBoolean("swapLeftRight", false),
+                isCalibrated = obj.optBoolean("isCalibrated", false),
+            )
+        }.getOrElse { EyeCalibration() }
+    }
+
+    fun saveCalibration(cal: EyeCalibration) {
+        val obj = JSONObject().apply {
+            put("leftOpen", cal.leftOpen.toDouble())
+            put("leftClosed", cal.leftClosed.toDouble())
+            put("rightOpen", cal.rightOpen.toDouble())
+            put("rightClosed", cal.rightClosed.toDouble())
+            put("leftCloseThresh", cal.leftCloseThresh.toDouble())
+            put("leftOpenThresh", cal.leftOpenThresh.toDouble())
+            put("rightCloseThresh", cal.rightCloseThresh.toDouble())
+            put("rightOpenThresh", cal.rightOpenThresh.toDouble())
+            put("wideThresh", cal.wideThresh.toDouble())
+            put("swapLeftRight", cal.swapLeftRight)
+            put("isCalibrated", cal.isCalibrated)
+        }
+        prefs.edit().putString(KEY_CALIBRATION, obj.toString()).apply()
+    }
+
+    fun loadRecords(): List<SongRecord> {
+        val raw = prefs.getString(KEY_RECORDS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        SongRecord(
+                            songKey = o.getString("songKey"),
+                            title = o.getString("title"),
+                            difficulty = o.optString("difficulty", Difficulty.NORMAL.name),
+                            bestScore = o.optInt("bestScore", 0),
+                            bestGrade = o.optString("bestGrade", "D"),
+                            bestAccuracy = o.optInt("bestAccuracy", 0),
+                            bestCombo = o.optInt("bestCombo", 0),
+                            offsetMs = o.optInt("offsetMs", 0),
+                            lastPlayedMs = o.optLong("lastPlayedMs", 0L),
+                        ),
+                    )
+                }
+            }.sortedByDescending { it.lastPlayedMs }
+        }.getOrElse { emptyList() }
+    }
+
+    fun saveRecord(
+        songKey: String,
+        title: String,
+        difficulty: Difficulty,
+        score: Int,
+        grade: String,
+        accuracy: Int,
+        maxCombo: Int,
+        offsetMs: Int,
+    ): Boolean {
+        val current = loadRecords().toMutableList()
+        val idx = current.indexOfFirst { it.songKey == songKey && it.difficulty == difficulty.name }
+        val isNewRecord = if (idx >= 0) {
+            val existing = current[idx]
+            val better = score > existing.bestScore
+            current[idx] = existing.copy(
+                title = title,
+                bestScore = maxOf(existing.bestScore, score),
+                bestGrade = if (better) grade else existing.bestGrade,
+                bestAccuracy = maxOf(existing.bestAccuracy, accuracy),
+                bestCombo = maxOf(existing.bestCombo, maxCombo),
+                offsetMs = offsetMs,
+                lastPlayedMs = System.currentTimeMillis(),
+            )
+            better
+        } else {
+            current.add(
+                0,
+                SongRecord(
+                    songKey = songKey,
+                    title = title,
+                    difficulty = difficulty.name,
+                    bestScore = score,
+                    bestGrade = grade,
+                    bestAccuracy = accuracy,
+                    bestCombo = maxCombo,
+                    offsetMs = offsetMs,
+                    lastPlayedMs = System.currentTimeMillis(),
+                ),
+            )
+            true
+        }
+
+        val trimmed = current.take(40)
+        val arr = JSONArray()
+        trimmed.forEach { r ->
+            arr.put(
+                JSONObject().apply {
+                    put("songKey", r.songKey)
+                    put("title", r.title)
+                    put("difficulty", r.difficulty)
+                    put("bestScore", r.bestScore)
+                    put("bestGrade", r.bestGrade)
+                    put("bestAccuracy", r.bestAccuracy)
+                    put("bestCombo", r.bestCombo)
+                    put("offsetMs", r.offsetMs)
+                    put("lastPlayedMs", r.lastPlayedMs)
+                },
+            )
+        }
+        prefs.edit().putString(KEY_RECORDS, arr.toString()).apply()
+        return isNewRecord
+    }
+
+    private companion object {
+        const val KEY_SEEN_OPENING = "seen_opening"
+        const val KEY_DONE_TUTORIAL = "done_tutorial"
+        const val KEY_SOUND_ENABLED = "sound_enabled"
+        const val KEY_CONTROL_MODE = "control_mode"
+        const val KEY_BLINK_IN_TOUCH = "blink_in_touch_mode"
+        const val KEY_REDUCE_FLASHES = "reduce_flashes"
+        const val KEY_RHYTHM_TEST = "rhythm_test_mode"
+        const val KEY_LATENCY_OFFSET = "latency_offset_ms"
+        const val KEY_MANUAL_OFFSET = "manual_offset_ms"
+        const val KEY_CALIBRATION = "eye_calibration"
+        const val KEY_RECORDS = "song_records"
+    }
+}

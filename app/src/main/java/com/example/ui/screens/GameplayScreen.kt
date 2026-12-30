@@ -1,0 +1,1148 @@
+package com.example.ui.screens
+
+import android.annotation.SuppressLint
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.ChartNote
+import com.example.model.EyeFrame
+import com.example.model.GameplayHudState
+import com.example.model.HitState
+import com.example.model.NoteType
+import com.example.ui.components.CameraTrackingView
+import com.example.ui.components.DualEyeGuideHud
+import com.example.ui.components.DualEyeMascot
+import com.example.ui.components.ELFlowIconType
+import com.example.ui.components.GlossyButton
+import com.example.ui.components.GlossyVariant
+import com.example.ui.components.MetalStormStageCanvas
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.ChromeDark
+import com.example.ui.theme.ChromeLight
+import com.example.ui.theme.ChromeMid
+import com.example.ui.theme.Coral
+import com.example.ui.theme.CoralDeep
+import com.example.ui.theme.CoralLight
+import com.example.ui.theme.DeepAbyss
+import com.example.ui.theme.ElevatedNavy
+import com.example.ui.theme.FireOrange
+import com.example.ui.theme.FireYellow
+import com.example.ui.theme.InkNight
+import com.example.ui.theme.LampAmberDeep
+import com.example.ui.theme.LampShadowBrown
+import com.example.ui.theme.LampYellow
+import com.example.ui.theme.LampYellowLight
+import com.example.ui.theme.LightningBlue
+import com.example.ui.theme.MetalManiaFontFamily
+import com.example.ui.theme.NightIndigo
+import com.example.ui.theme.SoftBlueGrey
+import com.example.ui.theme.Tosca
+import com.example.ui.theme.ToscaDeep
+import com.example.ui.theme.ToscaLight
+import com.example.ui.theme.UnboundedFontFamily
+import com.example.ui.theme.WarmWhite
+import com.example.vision.EyeTrackingEngine
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+private const val MAX_PARTICLES = 36
+private const val LOOKAHEAD_MS = 1650f
+
+private data class SparkParticle(
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float,
+    val radius: Float,
+)
+
+/**
+ * Guitar Hero–style Metal Storm gameplay screen:
+ * - Full-bleed steel fretboard with chrome outer rails and scrolling beat frets
+ * - 3D cylindrical puck notes + thick glowing HOLD tails
+ * - 3 large chrome-rimmed 3D discs at the bottom (multi-touch 1/3 width zones)
+ * - Swipe-up anywhere on the fretboard catches Firefly notes
+ * - Thunder Mode (x2) star icon button on left when overdrive meter is full
+ * - Dual-eye mascot (Gold left, Tosca right) + compact DualEyeGuideHud in top bar
+ * - Zero blink instruction text banners during gameplay
+ */
+@SuppressLint("UnusedBoxWithConstraintsScope")
+@Composable
+fun GameplayScreen(
+    hud: GameplayHudState,
+    eyeEngine: EyeTrackingEngine,
+    eyeFrame: EyeFrame,
+    blinkActive: Boolean,
+    onLanePress: (Int) -> Unit,
+    onLaneRelease: (Int) -> Unit,
+    onSwipeUpFirefly: () -> Unit,
+    onTriggerOverdrive: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onExitHome: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    var timeSec by remember { mutableFloatStateOf(0f) }
+    val particles = remember { mutableStateListOf<SparkParticle>() }
+    var lastJudgementId by remember { mutableStateOf(-1L) }
+
+    // Drive continuous 60fps animation clock & particle physics
+    LaunchedEffect(hud.paused) {
+        var lastNs = 0L
+        while (true) {
+            withFrameNanos { ns ->
+                if (lastNs != 0L) {
+                    val dt = ((ns - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    if (!hud.paused) {
+                        timeSec += dt
+                        for (i in particles.lastIndex downTo 0) {
+                            val p = particles[i]
+                            val nextLife = p.life - dt
+                            if (nextLife <= 0f) {
+                                particles.removeAt(i)
+                            } else {
+                                particles[i] = p.copy(
+                                    x = p.x + p.vx * dt,
+                                    y = p.y + p.vy * dt,
+                                    vy = p.vy + 2.4f * dt,
+                                    life = nextLife,
+                                )
+                            }
+                        }
+                    }
+                }
+                lastNs = ns
+            }
+        }
+    }
+
+    // Spawn spark burst & subtle haptic on hit
+    LaunchedEffect(hud.latestJudgement?.id) {
+        val j = hud.latestJudgement ?: return@LaunchedEffect
+        if (j.id == lastJudgementId) return@LaunchedEffect
+        lastJudgementId = j.id
+        if (j.colorType != 3) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val cx = when (j.lane) {
+                0 -> 0.17f
+                2 -> 0.83f
+                else -> 0.50f
+            }
+            val color = when (j.lane) {
+                0 -> LampYellow
+                2 -> Tosca
+                else -> Coral
+            }
+            spawnSparks(particles, cx, 0.855f, color, count = 9)
+        }
+    }
+
+    // Continuous sparks while holding a note
+    LaunchedEffect(hud.holdActiveLeft, hud.holdActiveCenter, hud.holdActiveRight, timeSec) {
+        if (hud.paused) return@LaunchedEffect
+        val tickBucket = (timeSec * 12f).toInt()
+        if (tickBucket % 2 == 0) {
+            if (hud.holdActiveLeft) spawnSparks(particles, 0.17f, 0.84f, LampYellow, count = 2)
+            if (hud.holdActiveCenter) spawnSparks(particles, 0.50f, 0.84f, Coral, count = 2)
+            if (hud.holdActiveRight) spawnSparks(particles, 0.83f, 0.84f, Tosca, count = 2)
+        }
+    }
+
+    val shakeIntensity = if (hud.reduceFlashes) 0f else (hud.screenShake + hud.bassPulse * 0.25f)
+    val shakeX = if (shakeIntensity > 0.12f) (sin(timeSec * 58f) * shakeIntensity * 9f).roundToInt() else 0
+    val shakeY = if (shakeIntensity > 0.12f) (cos(timeSec * 51f) * shakeIntensity * 5f).roundToInt() else 0
+
+    // Determine mascot blink: mirror player eyes when camera active; react to disc presses in touch mode
+    val mascotBlinkLeft = if (blinkActive && eyeFrame.faceDetected) {
+        eyeFrame.blinkLeft
+    } else {
+        (hud.discDepressLeft * 0.85f + hud.discDepressCenter * 0.7f).coerceIn(0f, 1f)
+    }
+    val mascotBlinkRight = if (blinkActive && eyeFrame.faceDetected) {
+        eyeFrame.blinkRight
+    } else {
+        (hud.discDepressRight * 0.85f + hud.discDepressCenter * 0.7f).coerceIn(0f, 1f)
+    }
+    val isRecentMiss = hud.latestJudgement?.let {
+        it.colorType == 3 && (System.currentTimeMillis() - it.createdAtMs) < 550L
+    } ?: false
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(InkNight)
+            .offset { IntOffset(shakeX, shakeY) },
+    ) {
+        // 1. Metal Storm Stage Background
+        MetalStormStageCanvas(
+            cityLightProgress = hud.cityLightProgress,
+            bassPulse = hud.bassPulse,
+            combo = hud.combo,
+            overdriveActive = hud.overdriveActive,
+            lightningStrength = hud.lightningStrength,
+            lightningSeed = hud.lightningSeed,
+            reduceFlashes = hud.reduceFlashes,
+            headParallaxX = if (blinkActive) eyeFrame.headX else 0f,
+            headParallaxY = if (blinkActive) eyeFrame.headY else 0f,
+            timeSec = timeSec,
+            fretboardHorizonYFrac = 0.365f,
+            showFlamesAtBottom = true,
+            showBandAndCrowd = true,
+            rainIntensity = 1.0f,
+        )
+
+        // 2. Dual-Eye Mascot centered between top bar & fretboard horizon
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            DualEyeMascot(
+                blinkLeft = mascotBlinkLeft,
+                blinkRight = mascotBlinkRight,
+                gazeX = if (blinkActive) eyeFrame.gazeX else 0f,
+                gazeY = if (blinkActive) eyeFrame.gazeY else 0f,
+                smile = if (blinkActive && eyeFrame.faceDetected) eyeFrame.smile else 0.7f,
+                wideOpen = blinkActive && eyeFrame.wideOpen,
+                overdriveActive = hud.overdriveActive,
+                isMissFrown = isRecentMiss,
+                modifier = Modifier
+                    .padding(top = 58.dp)
+                    .fillMaxWidth(0.56f)
+                    .height(112.dp),
+            )
+        }
+
+        // 3. Full-bleed Steel Fretboard + 3D Puck Notes + Long Hold Tails + 3D Chrome-Rimmed Discs
+        // Multi-touch pointer tracking directly across the 3 lanes (each lane = 1/3 screen width)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .testTag("fretboard_touch_surface")
+                .pointerInput(hud.paused) {
+                    if (hud.paused) return@pointerInput
+                    awaitPointerEventScope {
+                        val pointerLanes = mutableMapOf<PointerId, Int>()
+                        val pointerStartY = mutableMapOf<PointerId, Float>()
+                        val pointerSwiped = mutableSetOf<PointerId>()
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val width = size.width.toFloat().coerceAtLeast(1f)
+                            val height = size.height.toFloat().coerceAtLeast(1f)
+                            val swipeThreshold = height * 0.085f
+
+                            for (change in event.changes) {
+                                val pid = change.id
+                                val lane = ((change.position.x / width) * 3f).toInt().coerceIn(0, 2)
+
+                                when {
+                                    change.pressed && !change.previousPressed -> {
+                                        pointerStartY[pid] = change.position.y
+                                        // Lower ~65% acts as immediate lane disc hit/hold zone
+                                        if (change.position.y >= height * 0.34f) {
+                                            pointerLanes[pid] = lane
+                                            onLanePress(lane)
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        change.consume()
+                                    }
+
+                                    change.pressed && change.previousPressed -> {
+                                        val startY = pointerStartY[pid] ?: change.position.y
+                                        if (pid !in pointerSwiped && startY - change.position.y > swipeThreshold) {
+                                            pointerSwiped.add(pid)
+                                            onSwipeUpFirefly()
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                        change.consume()
+                                    }
+
+                                    !change.pressed && change.previousPressed -> {
+                                        val heldLane = pointerLanes.remove(pid)
+                                        if (heldLane != null) {
+                                            onLaneRelease(heldLane)
+                                        }
+                                        pointerStartY.remove(pid)
+                                        pointerSwiped.remove(pid)
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+        ) {
+            FretboardCanvas(
+                hud = hud,
+                particles = particles,
+                timeSec = timeSec,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // 4. Thunder Mode (x2) Star Icon Button on left side when meter is full
+        AnimatedVisibility(
+            visible = hud.overdriveMeter >= 1f && !hud.overdriveActive && !hud.paused,
+            enter = scaleIn() + fadeIn(),
+            exit = scaleOut() + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 12.dp, top = 40.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .shadow(10.dp, CircleShape, ambientColor = LampYellow, spotColor = FireOrange)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(FireYellow, FireOrange, BloodRed),
+                        ),
+                    )
+                    .border(2.5.dp, ChromeLight, CircleShape)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onTriggerOverdrive()
+                    }
+                    .testTag("thunder_mode_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "Aktifkan Thunder Mode x2",
+                        tint = DeepAbyss,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    Text(
+                        text = "x2",
+                        fontFamily = UnboundedFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp,
+                        color = DeepAbyss,
+                        lineHeight = 11.sp,
+                    )
+                }
+            }
+        }
+
+        // 5. Big Floating Judgement Text (PAS! / BAGUS! / TERLEWAT)
+        val judgement = hud.latestJudgement
+        if (judgement != null) {
+            val ageMs = (System.currentTimeMillis() - judgement.createdAtMs).coerceAtLeast(0L)
+            if (ageMs < 680L) {
+                val frac = ageMs / 680f
+                val jColor = when (judgement.colorType) {
+                    0 -> LampYellow
+                    1 -> Coral
+                    2 -> Tosca
+                    else -> BloodRed
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = (-12 - frac * 38).dp)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = judgement.label,
+                        fontFamily = MetalManiaFontFamily,
+                        fontSize = (42 + (1f - frac) * 10f).sp,
+                        color = jColor.copy(alpha = (1f - frac * 0.9f).coerceIn(0f, 1f)),
+                        textAlign = TextAlign.Center,
+                        letterSpacing = 2.sp,
+                    )
+                }
+            }
+        }
+
+        // 6. Top HUD Bar: Score (left) | DualEyeGuideHud (center if blink active) | 56dp Pause button (right)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Left: Score & Combo / Thunder Mode status
+            Column(modifier = Modifier.width(126.dp)) {
+                Text(
+                    text = formatScoreId(hud.score),
+                    fontFamily = UnboundedFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 26.sp,
+                    color = WarmWhite,
+                    lineHeight = 28.sp,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "${hud.accuracy}%",
+                        fontFamily = UnboundedFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = LampYellow,
+                    )
+                    if (hud.combo > 1) {
+                        Text(
+                            text = "${hud.combo}x",
+                            fontFamily = UnboundedFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp,
+                            color = if (hud.combo >= 20) FireOrange else Tosca,
+                        )
+                    }
+                    if (hud.overdriveActive) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = "Thunder Mode aktif",
+                            tint = FireYellow,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                // Compact overdrive charge bar
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(96.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(DeepAbyss.copy(alpha = 0.78f))
+                        .border(0.8.dp, ChromeDark, RoundedCornerShape(3.dp)),
+                ) {
+                    val barFrac = if (hud.overdriveActive) {
+                        (hud.overdriveRemainingSec / 8f).coerceIn(0f, 1f)
+                    } else {
+                        hud.overdriveMeter.coerceIn(0f, 1f)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(barFrac)
+                            .height(5.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (hud.overdriveActive) listOf(FireYellow, FireOrange, BloodRed)
+                                    else listOf(Tosca, LampYellow),
+                                ),
+                            ),
+                    )
+                }
+            }
+
+            // Center: Animated Dual-Eye Blink Guide HUD (<= 44dp tall, hidden in pure Sentuh mode)
+            if (blinkActive) {
+                DualEyeGuideHud(
+                    nextNote = hud.nextGuideNote,
+                    countdownFrac = hud.guideCountdownFrac,
+                    matchedFlash = hud.guideMatchedFlash,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            // Right: 56dp Chrome/Blood-Red Pause button + small corner camera preview below it
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xFF471118), Color(0xFF21080B)),
+                            ),
+                        )
+                        .border(
+                            width = 1.6.dp,
+                            brush = Brush.verticalGradient(listOf(ChromeLight, ChromeDark)),
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        .clickable { onPause() }
+                        .testTag("pause_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Pause,
+                        contentDescription = "Jeda permainan",
+                        tint = WarmWhite,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+
+                if (blinkActive) {
+                    CameraTrackingView(
+                        eyeEngine = eyeEngine,
+                        eyeFrame = eyeFrame,
+                        cornerRadiusDp = 12,
+                        showLandmarks = true,
+                        modifier = Modifier.size(width = 64.dp, height = 82.dp),
+                    )
+                }
+            }
+        }
+
+        // 7. Pause & Face-Lost Overlay
+        if (hud.paused) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DeepAbyss.copy(alpha = 0.78f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 28.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.verticalGradient(listOf(ElevatedNavy, NightIndigo)),
+                        )
+                        .border(
+                            width = 1.8.dp,
+                            brush = Brush.verticalGradient(listOf(ChromeLight, ChromeDark)),
+                            shape = RoundedCornerShape(24.dp),
+                        )
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (hud.faceLostPaused) {
+                        Text(
+                            text = if (hud.resumeCountdown > 0) "${hud.resumeCountdown}" else "WAJAH HILANG",
+                            fontFamily = MetalManiaFontFamily,
+                            fontSize = if (hud.resumeCountdown > 0) 64.sp else 32.sp,
+                            color = LampYellow,
+                        )
+                        Text(
+                            text = if (hud.resumeCountdown > 0) {
+                                "Bersiap lanjut…"
+                            } else {
+                                "Arahkan wajah ke kamera untuk melanjutkan."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SoftBlueGrey,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else {
+                        Text(
+                            text = "JEDA",
+                            fontFamily = MetalManiaFontFamily,
+                            fontSize = 38.sp,
+                            color = WarmWhite,
+                            letterSpacing = 2.sp,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            Text(
+                                text = "Skor ${formatScoreId(hud.score)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LampYellow,
+                            )
+                            Text(
+                                text = "• ${hud.accuracy}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Tosca,
+                            )
+                        }
+                    }
+
+                    GlossyButton(
+                        text = "LANJUT",
+                        onClick = onResume,
+                        variant = GlossyVariant.TOSCA,
+                        icon = ELFlowIconType.PLAY,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "resume_button",
+                    )
+                    GlossyButton(
+                        text = "ULANGI LAGU",
+                        onClick = onRestart,
+                        variant = GlossyVariant.GOLD,
+                        icon = ELFlowIconType.RESTART,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "restart_button",
+                    )
+                    GlossyButton(
+                        text = "MENU UTAMA",
+                        onClick = onExitHome,
+                        variant = GlossyVariant.CORAL,
+                        icon = ELFlowIconType.HOME,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "exit_home_button",
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FretboardCanvas(
+    hud: GameplayHudState,
+    particles: List<SparkParticle>,
+    timeSec: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Fretboard perspective geometry matching contoh-metal.png
+        val topY = h * 0.365f
+        val hitY = h * 0.865f
+        val bottomY = h * 0.965f
+        val topHalfW = w * 0.255f
+        val botHalfW = w * 0.49f
+        val cx = w * 0.5f
+
+        fun lerpX(laneFrac: Float, p: Float): Float {
+            // laneFrac: 0 = left outer rail, 1 = right outer rail
+            val half = topHalfW + (botHalfW - topHalfW) * p
+            return cx - half + laneFrac * (half * 2f)
+        }
+
+        fun yForP(p: Float): Float = topY + (hitY - topY) * p
+
+        // Perspective curve so notes accelerate cleanly as they approach player
+        fun persp(linearFrac: Float): Float = linearFrac.coerceIn(0f, 1.35f).pow(1.62f)
+
+        // 1. Brushed dark steel fretboard deck
+        val deckPath = Path().apply {
+            moveTo(cx - topHalfW, topY)
+            lineTo(cx + topHalfW, topY)
+            lineTo(cx + botHalfW + w * 0.02f, bottomY)
+            lineTo(cx - botHalfW - w * 0.02f, bottomY)
+            close()
+        }
+        drawPath(
+            path = deckPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF141822).copy(alpha = 0.92f),
+                    Color(0xFF0A0C12).copy(alpha = 0.96f),
+                    Color(0xFF040508),
+                ),
+                startY = topY,
+                endY = bottomY,
+            ),
+        )
+
+        // Subtle lane glow strip when hitting or holding
+        val laneGlows = floatArrayOf(
+            (hud.hitFlashLeft + if (hud.holdActiveLeft) 0.45f else 0f).coerceAtMost(1f),
+            (hud.hitFlashCenter + if (hud.holdActiveCenter) 0.45f else 0f).coerceAtMost(1f),
+            (hud.hitFlashRight + if (hud.holdActiveRight) 0.45f else 0f).coerceAtMost(1f),
+        )
+        val laneColors = arrayOf(LampYellow, Coral, Tosca)
+        for (lane in 0..2) {
+            val g = laneGlows[lane]
+            if (g > 0.03f) {
+                val f0 = lane / 3f
+                val f1 = (lane + 1) / 3f
+                val glowPath = Path().apply {
+                    moveTo(lerpX(f0, 0f), topY)
+                    lineTo(lerpX(f1, 0f), topY)
+                    lineTo(lerpX(f1, 1.05f), hitY + (hitY - topY) * 0.05f)
+                    lineTo(lerpX(f0, 1.05f), hitY + (hitY - topY) * 0.05f)
+                    close()
+                }
+                drawPath(
+                    path = glowPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, laneColors[lane].copy(alpha = 0.22f * g)),
+                        startY = topY,
+                        endY = hitY,
+                    ),
+                )
+            }
+        }
+
+        // 2. Scrolling horizontal steel fret bars synced to song BPM
+        val beatMs = (60_000f / hud.bpm.coerceIn(50, 220)).coerceAtLeast(250f)
+        val relBeatMs = (hud.songTimeMs - hud.beatOffsetMs).toFloat()
+        val firstBeatIdx = kotlin.math.floor(relBeatMs / beatMs).toInt()
+        for (b in firstBeatIdx..(firstBeatIdx + 10)) {
+            val bt = b * beatMs
+            val linear = 1f - ((bt - relBeatMs) / LOOKAHEAD_MS)
+            if (linear !in 0f..1.08f) continue
+            val p = persp(linear)
+            val fy = yForP(p)
+            drawLine(
+                color = ChromeMid.copy(alpha = (0.18f + 0.34f * p).coerceAtMost(0.55f)),
+                start = Offset(lerpX(0f, p), fy),
+                end = Offset(lerpX(1f, p), fy),
+                strokeWidth = 1.6f + p * 2.2f,
+            )
+        }
+
+        // 3. Three colored center lane guide strings
+        val stringCenters = floatArrayOf(1f / 6f, 0.5f, 5f / 6f)
+        for (lane in 0..2) {
+            drawLine(
+                color = laneColors[lane].copy(alpha = 0.42f + laneGlows[lane] * 0.38f),
+                start = Offset(lerpX(stringCenters[lane], 0f), topY),
+                end = Offset(lerpX(stringCenters[lane], 1f), hitY),
+                strokeWidth = 3.2f,
+            )
+        }
+
+        // 4. Chrome steel outer rails & top horizon bar
+        drawLine(
+            color = ChromeLight,
+            start = Offset(cx - topHalfW, topY),
+            end = Offset(cx + topHalfW, topY),
+            strokeWidth = 4.2f,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            brush = Brush.verticalGradient(
+                colors = listOf(ChromeLight, ChromeMid, ChromeLight),
+                startY = topY,
+                endY = bottomY,
+            ),
+            start = Offset(cx - topHalfW, topY),
+            end = Offset(cx - botHalfW - w * 0.02f, bottomY),
+            strokeWidth = 5.5f,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            brush = Brush.verticalGradient(
+                colors = listOf(ChromeLight, ChromeMid, ChromeLight),
+                startY = topY,
+                endY = bottomY,
+            ),
+            start = Offset(cx + topHalfW, topY),
+            end = Offset(cx + botHalfW + w * 0.02f, bottomY),
+            strokeWidth = 5.5f,
+            cap = StrokeCap.Round,
+        )
+
+        // 5. Three 3D Chrome-Rimmed Target Discs at bottom of fretboard (>= 96dp wide)
+        val discDepresses = floatArrayOf(hud.discDepressLeft, hud.discDepressCenter, hud.discDepressRight)
+        val discFlashes = floatArrayOf(hud.hitFlashLeft, hud.hitFlashCenter, hud.hitFlashRight)
+        val discBaseRx = (w * 0.148f).coerceAtLeast(48.dp.toPx()) // total width >= 96dp!
+        val discBaseRy = discBaseRx * 0.50f
+        val discDepth = discBaseRy * 0.38f
+
+        val discTopColors = arrayOf(LampYellow, Coral, Tosca)
+        val discSideColors = arrayOf(LampShadowBrown, CoralDeep, ToscaDeep)
+        val discLightColors = arrayOf(LampYellowLight, CoralLight, ToscaLight)
+
+        for (lane in 0..2) {
+            val dcx = lerpX(stringCenters[lane], 1.0f)
+            val dcy = hitY + discDepresses[lane] * 9.dp.toPx()
+            draw3DPuckDisc(
+                cx = dcx,
+                cy = dcy,
+                rx = discBaseRx,
+                ry = discBaseRy,
+                depth = discDepth * (1f - discDepresses[lane] * 0.45f),
+                topColor = discTopColors[lane],
+                sideColor = discSideColors[lane],
+                rimColor = if (discFlashes[lane] > 0.15f) Color.White else ChromeLight,
+                centerColor = discTopColors[lane],
+                glowAlpha = discFlashes[lane].coerceIn(0f, 1f),
+                isTarget = true,
+            )
+        }
+
+        // 6. Long HOLD Note Tails drawn beneath the puck heads
+        val songMs = hud.songTimeMs.toFloat()
+        for (n in hud.notes) {
+            if (n.type != NoteType.HOLD) continue
+            if (n.hitState == HitState.PERFECT || n.hitState == HitState.GOOD || n.hitState == HitState.MISS) continue
+            val isBroken = n.hitState == HitState.BROKEN_HOLD
+            val startLin = 1f - ((n.timeMs - songMs) / LOOKAHEAD_MS)
+            val endLin = 1f - ((n.endTimeMs - songMs) / LOOKAHEAD_MS)
+            if (startLin < 0f || endLin > 1.08f) continue
+
+            val clampedStart = if (n.hitState == HitState.HOLDING) 1.0f else startLin.coerceIn(0f, 1.02f)
+            val clampedEnd = endLin.coerceIn(0f, 1.02f)
+            if (clampedStart <= clampedEnd) continue
+
+            val pStart = persp(clampedStart)
+            val pEnd = persp(clampedEnd)
+            val lf = stringCenters[n.lane.coerceIn(0, 2)]
+            val xStart = lerpX(lf, pStart)
+            val yStart = yForP(pStart)
+            val xEnd = lerpX(lf, pEnd)
+            val yEnd = yForP(pEnd)
+
+            val tailBaseColor = when (n.lane) {
+                0 -> LampYellow
+                2 -> Tosca
+                else -> Coral
+            }
+            val tailColor = if (isBroken) tailBaseColor.copy(alpha = 0.25f) else tailBaseColor
+            val halfWStart = (w * 0.044f) * (0.45f + 0.55f * pStart)
+            val halfWEnd = (w * 0.044f) * (0.45f + 0.55f * pEnd)
+
+            val tailPath = Path().apply {
+                moveTo(xEnd - halfWEnd, yEnd)
+                lineTo(xEnd + halfWEnd, yEnd)
+                lineTo(xStart + halfWStart, yStart)
+                lineTo(xStart - halfWStart, yStart)
+                close()
+            }
+            // Outer glow
+            if (!isBroken) {
+                val glowBoost = if (n.hitState == HitState.HOLDING) 0.55f else 0.26f
+                drawPath(
+                    path = tailPath,
+                    color = tailColor.copy(alpha = glowBoost),
+                    style = Stroke(width = 16f, cap = StrokeCap.Round),
+                )
+            }
+            // Solid thick tail
+            drawPath(
+                path = tailPath,
+                color = tailColor.copy(alpha = if (isBroken) 0.28f else 0.92f),
+            )
+            // Bright center core
+            if (!isBroken) {
+                drawLine(
+                    color = Color.White.copy(alpha = if (n.hitState == HitState.HOLDING) 0.8f else 0.45f),
+                    start = Offset(xEnd, yEnd),
+                    end = Offset(xStart, yStart),
+                    strokeWidth = (halfWStart * 0.36f).coerceAtLeast(3f),
+                    cap = StrokeCap.Round,
+                )
+                // Rounded top cap
+                drawCircle(
+                    color = tailColor,
+                    radius = halfWEnd,
+                    center = Offset(xEnd, yEnd),
+                )
+            }
+        }
+
+        // 7. Thick 3D Cylindrical Puck Notes sorted back-to-front
+        for (n in hud.notes) {
+            if (n.hitState != HitState.PENDING) continue
+            val lin = 1f - ((n.timeMs - songMs) / LOOKAHEAD_MS)
+            if (lin !in -0.02f..1.14f) continue
+            val p = persp(lin)
+            val ny = yForP(p)
+            val laneIdx = n.lane.coerceIn(0, 2)
+            val nx = lerpX(stringCenters[laneIdx], p)
+            val scale = (0.38f + 0.62f * p).coerceIn(0.32f, 1.15f)
+            val nRx = discBaseRx * 0.86f * scale
+            val nRy = nRx * 0.50f
+            val nDepth = nRy * 0.36f
+
+            when (n.type) {
+                NoteType.FIREFLY -> {
+                    // Glowing golden upward-pointing firefly orb (swipe up / raise eyebrows)
+                    val pulse = 1f + sin(timeSec * 12f) * 0.12f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(LampYellowLight, LampYellow.copy(alpha = 0.65f), Color.Transparent),
+                            center = Offset(nx, ny),
+                            radius = nRx * 1.4f * pulse,
+                        ),
+                        radius = nRx * 1.4f * pulse,
+                        center = Offset(nx, ny),
+                    )
+                    draw3DPuckDisc(
+                        cx = nx,
+                        cy = ny,
+                        rx = nRx * 0.92f,
+                        ry = nRy * 0.95f,
+                        depth = nDepth,
+                        topColor = LampYellowLight,
+                        sideColor = FireOrange,
+                        rimColor = Color.White,
+                        centerColor = FireOrange,
+                        glowAlpha = 0.8f,
+                        isTarget = false,
+                    )
+                    // Small upward chevron inside
+                    val chev = Path().apply {
+                        moveTo(nx - nRx * 0.3f, ny + nRy * 0.12f)
+                        lineTo(nx, ny - nRy * 0.32f)
+                        lineTo(nx + nRx * 0.3f, ny + nRy * 0.12f)
+                    }
+                    drawPath(
+                        path = chev,
+                        color = DeepAbyss,
+                        style = Stroke(width = 4.2f * scale, cap = StrokeCap.Round),
+                    )
+                }
+
+                NoteType.DARK -> {
+                    // Dark forbidden note = DO NOT BLINK
+                    draw3DPuckDisc(
+                        cx = nx,
+                        cy = ny,
+                        rx = nRx,
+                        ry = nRy,
+                        depth = nDepth,
+                        topColor = Color(0xFF282032),
+                        sideColor = Color(0xFF100B16),
+                        rimColor = BloodRed,
+                        centerColor = BloodRed,
+                        glowAlpha = 0.35f,
+                        isTarget = false,
+                    )
+                    drawLine(
+                        color = BloodRed,
+                        start = Offset(nx - nRx * 0.36f, ny - nRy * 0.3f),
+                        end = Offset(nx + nRx * 0.36f, ny + nRy * 0.3f),
+                        strokeWidth = 4.2f * scale,
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                else -> {
+                    val topC = when (laneIdx) {
+                        0 -> LampYellow
+                        2 -> Tosca
+                        else -> Coral
+                    }
+                    val sideC = when (laneIdx) {
+                        0 -> LampShadowBrown
+                        2 -> ToscaDeep
+                        else -> CoralDeep
+                    }
+                    val rimC = when (laneIdx) {
+                        0 -> LampYellowLight
+                        2 -> ToscaLight
+                        else -> CoralLight
+                    }
+                    draw3DPuckDisc(
+                        cx = nx,
+                        cy = ny,
+                        rx = nRx,
+                        ry = nRy,
+                        depth = nDepth,
+                        topColor = topC,
+                        sideColor = sideC,
+                        rimColor = rimC,
+                        centerColor = topC,
+                        glowAlpha = if (n.type == NoteType.BOTH) 0.45f else 0.18f,
+                        isTarget = false,
+                    )
+                }
+            }
+        }
+
+        // 8. Hit Sparks (capped at MAX_PARTICLES for locked 60fps)
+        for (p in particles) {
+            val alpha = (p.life / p.maxLife).coerceIn(0f, 1f)
+            drawCircle(
+                color = p.color.copy(alpha = alpha),
+                radius = p.radius * (0.4f + alpha * 0.8f),
+                center = Offset(p.x * w, p.y * h),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = alpha * 0.85f),
+                radius = p.radius * 0.45f,
+                center = Offset(p.x * w, p.y * h),
+            )
+        }
+    }
+}
+
+private fun DrawScope.draw3DPuckDisc(
+    cx: Float,
+    cy: Float,
+    rx: Float,
+    ry: Float,
+    depth: Float,
+    topColor: Color,
+    sideColor: Color,
+    rimColor: Color,
+    centerColor: Color,
+    glowAlpha: Float,
+    isTarget: Boolean,
+) {
+    // Hit glow halo beneath target/note
+    if (glowAlpha > 0.05f) {
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(topColor.copy(alpha = 0.55f * glowAlpha), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = rx * 1.45f,
+            ),
+            topLeft = Offset(cx - rx * 1.45f, cy - ry * 1.45f),
+            size = Size(rx * 2.9f, ry * 2.9f),
+        )
+    }
+
+    // Extruded bottom 3D cylinder rim
+    drawOval(
+        color = sideColor,
+        topLeft = Offset(cx - rx, cy - ry + depth),
+        size = Size(rx * 2f, ry * 2f),
+    )
+
+    // Outer chrome/bright bezel ring
+    drawOval(
+        color = rimColor,
+        topLeft = Offset(cx - rx, cy - ry),
+        size = Size(rx * 2f, ry * 2f),
+    )
+
+    // Main colored face
+    val pad = rx * 0.10f
+    val padY = ry * 0.16f
+    drawOval(
+        color = topColor,
+        topLeft = Offset(cx - rx + pad, cy - ry + padY),
+        size = Size((rx - pad) * 2f, (ry - padY) * 2f),
+    )
+
+    // Dark recessed center groove (like Guitar Hero target & contoh-final.png!)
+    val innerRx = rx * 0.56f
+    val innerRy = ry * 0.56f
+    drawOval(
+        color = InkNight,
+        topLeft = Offset(cx - innerRx, cy - innerRy),
+        size = Size(innerRx * 2f, innerRy * 2f),
+    )
+
+    // Bright center bullseye dot
+    val dotRx = rx * 0.28f
+    val dotRy = ry * 0.28f
+    drawOval(
+        color = centerColor,
+        topLeft = Offset(cx - dotRx, cy - dotRy),
+        size = Size(dotRx * 2f, dotRy * 2f),
+    )
+
+    // Subtle metallic outer rim stroke for targets
+    if (isTarget) {
+        drawOval(
+            color = ChromeLight.copy(alpha = 0.72f),
+            topLeft = Offset(cx - rx, cy - ry),
+            size = Size(rx * 2f, ry * 2f),
+            style = Stroke(width = 2.6f),
+        )
+    }
+}
+
+private fun spawnSparks(
+    pool: MutableList<SparkParticle>,
+    nx: Float,
+    ny: Float,
+    color: Color,
+    count: Int,
+) {
+    repeat(count) {
+        if (pool.size >= MAX_PARTICLES) {
+            pool.removeAt(0)
+        }
+        val angle = Random.nextFloat() * PI.toFloat() * 1.1f + PI.toFloat() * 0.95f
+        val speed = 0.22f + Random.nextFloat() * 0.45f
+        val maxLife = 0.26f + Random.nextFloat() * 0.22f
+        pool.add(
+            SparkParticle(
+                x = nx + (Random.nextFloat() - 0.5f) * 0.08f,
+                y = ny + (Random.nextFloat() - 0.5f) * 0.02f,
+                vx = cos(angle) * speed * 0.7f,
+                vy = sin(angle) * speed * 0.9f,
+                color = if (Random.nextBoolean()) color else ChromeLight,
+                life = maxLife,
+                maxLife = maxLife,
+                radius = 4f + Random.nextFloat() * 5.5f,
+            ),
+        )
+    }
+}
+
+private fun formatScoreId(score: Int): String {
+    val s = score.coerceAtLeast(0).toString()
+    val sb = StringBuilder()
+    var count = 0
+    for (i in s.lastIndex downTo 0) {
+        if (count > 0 && count % 3 == 0) sb.append('.')
+        sb.append(s[i])
+        count++
+    }
+    return sb.reverse().toString()
+}

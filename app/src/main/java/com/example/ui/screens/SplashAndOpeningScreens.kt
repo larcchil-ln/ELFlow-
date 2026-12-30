@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Tune
@@ -425,6 +426,17 @@ fun TitleScreen(
     var dialog by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     if (dialog == 1) com.example.ui.components.LeaderboardDialog(progress) { dialog = 0 }
     if (dialog == 2) com.example.ui.components.ProfileDialog(progress) { dialog = 0 }
+    if (dialog == 3) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { dialog = 0 },
+            containerColor = NightIndigo,
+            title = { Text("ELFlow", fontFamily = MetalManiaFontFamily, fontSize = 32.sp, color = LampYellow) },
+            text = { Text("v1.1.0\nCreated by oel", color = WarmWhite) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { dialog = 0 }) { Text("Tutup", color = LampYellow) }
+            },
+        )
+    }
     // State waktu hanya dibaca saat menggambar, jadi layar tidak di-recompose tiap frame.
     val timeState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
@@ -454,7 +466,7 @@ fun TitleScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 56.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Tombol atas diletakkan di sudut supaya logo poster tidak tertutup
@@ -471,6 +483,19 @@ fun TitleScreen(
                     tint = if (soundEnabled) LampYellow else SoftBlueGrey,
                     testTag = "toggle_sound_button",
                 )
+                Surface(
+                    onClick = { dialog = 3 },
+                    modifier = Modifier.size(40.dp).testTag("title_about_button"),
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = NightIndigo.copy(alpha = 0.92f),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, ChromeMid),
+                    shadowElevation = 6.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Info, contentDescription = "Tentang", tint = LampYellow,
+                            modifier = Modifier.size(22.dp))
+                    }
+                }
             }
 
             // Ruang kosong: poster animatif terlihat di sini

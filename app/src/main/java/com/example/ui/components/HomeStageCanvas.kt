@@ -35,7 +35,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 /** Tempo semua animasi beranda. */
@@ -93,6 +92,7 @@ private class HomeArt(
     val handA: ImageBitmap,
     val handB: ImageBitmap,
     val smoke: ImageBitmap,
+    val crowdExtra: ImageBitmap,
     val hair: FloatArray,
     val crowd: FloatArray,
 ) {
@@ -125,6 +125,7 @@ fun HomeStageCanvas(
             handA = load(R.drawable.home_hand_a).asImageBitmap(),
             handB = load(R.drawable.home_hand_b).asImageBitmap(),
             smoke = load(R.drawable.home_smoke).asImageBitmap(),
+            crowdExtra = load(R.drawable.home_crowd_extra).asImageBitmap(),
             hair = FloatArray(n) { (raw[it].toInt() and 0xFF) / 255f },
             crowd = FloatArray(n) { (raw[n + it].toInt() and 0xFF) / 255f },
         )
@@ -136,10 +137,10 @@ fun HomeStageCanvas(
         val kick = homeBeatKick(t)
         val limit = controlsTopPx().takeIf { it > 0f } ?: (size.height * 0.72f)
 
-        // Poster selebar layar; diperkecil hanya pada layar pendek.
+        // Poster selebar layar; diperkecil hanya pada layar yang sangat lebar.
         val top = max(0f, statusTop - 12.dp.toPx())
         var ph = size.width * ART_H / ART_W
-        if (top + ph * 0.9f > limit) ph = (limit - top) / 0.9f
+        if (ph > size.height * 0.8f) ph = size.height * 0.8f
         val pw = ph * ART_W / ART_H
         val left = (size.width - pw) / 2f
         val s = pw / ART_W
@@ -157,6 +158,8 @@ fun HomeStageCanvas(
                 drawBeams(art.path, t, reduceFlashes)
                 drawLamps(t, kick, reduceFlashes)
                 drawGlows(t, kick)
+                // Sambungan penonton supaya wallpaper penuh sampai bawah layar.
+                drawImage(art.crowdExtra, topLeft = Offset(0f, 1360f - kick * 6f))
                 if (!reduceFlashes) drawBolt(art.path, t)
             }
         }
@@ -183,19 +186,18 @@ fun HomeStageCanvas(
         drawSmoke(art.smoke, t, limit)
         drawSparks(t, limit)
 
-        val floor = min(top + ph, limit + 34.dp.toPx())
-        drawHands(art, t, kick, floor, left, s)
+        drawHands(art, t, kick, size.height + 24.dp.toPx(), left, s)
 
-        val fadeTop = floor - 70.dp.toPx()
+        // Sedikit gelap di dasar supaya equalizer terlihat jelas.
+        val fadeTop = size.height - 110.dp.toPx()
         drawRect(
             Brush.verticalGradient(
-                0f to Color.Transparent, 0.7f to NightBase.copy(alpha = 0.82f), 1f to NightBase,
-                startY = fadeTop, endY = floor,
+                listOf(Color.Transparent, NightBase.copy(alpha = 0.8f)),
+                startY = fadeTop, endY = size.height,
             ),
-            Offset(0f, fadeTop), Size(size.width, floor - fadeTop),
+            Offset(0f, fadeTop), Size(size.width, size.height - fadeTop),
         )
-        drawRect(NightBase, Offset(0f, floor - 1f), Size(size.width, size.height - floor + 1f))
-        drawEqualizer(t, kick, limit)
+        drawEqualizer(t, kick, size.height)
     }
 }
 
@@ -381,11 +383,11 @@ private fun DrawScope.drawHands(art: HomeArt, t: Float, kick: Float, floor: Floa
     }
 }
 
-/** Equalizer neon di batas atas tombol. */
+/** Equalizer neon di dasar layar. */
 private fun DrawScope.drawEqualizer(t: Float, kick: Float, limit: Float) {
     val count = 36
     val step = size.width / count
-    val maxH = 20.dp.toPx()
+    val maxH = 44.dp.toPx()
     for (i in 0 until count) {
         val wave = 0.5f + 0.5f * sin(t * (5f + i % 7) + i * 1.7f)
         val h = 2.dp.toPx() + maxH * wave * (0.35f + 0.65f * kick)
@@ -393,7 +395,7 @@ private fun DrawScope.drawEqualizer(t: Float, kick: Float, limit: Float) {
             if (i % 2 == 0) Magenta else Cyan,
             Offset(i * step + step * 0.2f, limit - h - 2.dp.toPx()),
             Size(step * 0.6f, h),
-            alpha = 0.45f,
+            alpha = 0.85f,
         )
     }
 }

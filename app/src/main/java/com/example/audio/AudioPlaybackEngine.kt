@@ -33,6 +33,15 @@ class AudioPlaybackEngine(context: Context) {
             exoPlayer?.volume = field
         }
 
+    /** Dipanggil saat audio dihentikan sistem (telepon, aplikasi lain, headset dicabut). */
+    var onInterrupted: (() -> Unit)? = null
+
+    var speed: Float = 1f
+        set(value) {
+            field = value.coerceIn(0.5f, 1f)
+            exoPlayer?.setPlaybackSpeed(field)
+        }
+
     fun loadUri(uri: Uri, durationMs: Long) {
         stop()
         currentDurationMs = durationMs.coerceAtLeast(1L)
@@ -46,6 +55,7 @@ class AudioPlaybackEngine(context: Context) {
         player.setMediaItem(MediaItem.fromUri(uri))
         player.volume = volume
         player.prepare()
+        player.setPlaybackSpeed(speed)
     }
 
     private fun ensurePlayer(): ExoPlayer {
@@ -59,9 +69,20 @@ class AudioPlaybackEngine(context: Context) {
                     .build(),
                 true,
             )
+            .setHandleAudioBecomingNoisy(true)
             .build()
             .also { p ->
                 p.addListener(object : Player.Listener {
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
+                        ) onInterrupted?.invoke()
+                    }
+
+                    override fun onPlaybackSuppressionReasonChanged(reason: Int) {
+                        if (reason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) onInterrupted?.invoke()
+                    }
+
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_ENDED) {
                             isFinishedFlag = true
@@ -113,7 +134,7 @@ class AudioPlaybackEngine(context: Context) {
             lastObservedPosMs = pos
             lastObservedNano = nowNano
         }
-        val interpMs = ((nowNano - lastObservedNano) / 1_000_000L).coerceIn(0L, 42L)
+        val interpMs = ((nowNano - lastObservedNano) / 1_000_000L * speed).toLong().coerceIn(0L, 42L)
         val maxDur = if (p.duration > 0L) p.duration else currentDurationMs
         return (lastObservedPosMs + interpMs).coerceIn(0L, maxDur.coerceAtLeast(1L))
     }
@@ -144,6 +165,9 @@ class AudioPlaybackEngine(context: Context) {
  * hit feedback, countdown beeps, overdrive shimmer, and latency metronome ticks.
  */
 class SoundEffectsPlayer {
+    @Volatile
+    var volume: Float = 1f
+
     @Volatile var enabled: Boolean = true
         set(value) {
             field = value
@@ -427,6 +451,7 @@ class SoundEffectsPlayer {
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
                 track.write(data, 0, data.size)
+                track.setVolume(volume)
                 track.play()
                 Thread.sleep(((data.size * 1000L) / sampleRate) + 40L)
                 track.stop()

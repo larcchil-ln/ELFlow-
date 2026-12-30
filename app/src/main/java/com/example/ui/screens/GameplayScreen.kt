@@ -174,6 +174,12 @@ fun GameplayScreen(
     vibrateEnabled: Boolean = true,
     onVibrate: (Boolean) -> Unit = {},
     onReduceFlashes: (Boolean) -> Unit = {},
+    failMode: Boolean = false,
+    onFailMode: (Boolean) -> Unit = {},
+    sfxVolume: Float = 1f,
+    onSfxVolume: (Float) -> Unit = {},
+    speed: Float = 1f,
+    onSpeed: (Float) -> Unit = {},
 ) {
     var showPauseSettings by remember(hud.paused) { androidx.compose.runtime.mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -235,11 +241,13 @@ fun GameplayScreen(
 
     // Spawn spark burst & subtle haptic on hit
     LaunchedEffect(hud.latestJudgement?.id) {
-        val j = hud.latestJudgement ?: return@LaunchedEffect
-        if (j.id == lastJudgementId) return@LaunchedEffect
-        lastJudgementId = j.id
-        if (j.colorType != 3) {
-            buzz(HapticFeedbackType.TextHandleMove)
+        if (hud.hitEffects.isNotEmpty() && hud.hitEffects.last().id < lastJudgementId) lastJudgementId = 0L
+        val fresh = hud.hitEffects.filter { it.id > lastJudgementId }
+        if (fresh.isEmpty()) return@LaunchedEffect
+        lastJudgementId = fresh.last().id
+        val hits = fresh.filter { it.colorType != 3 }
+        if (hits.isNotEmpty()) buzz(HapticFeedbackType.TextHandleMove)
+        for (j in hits) {
             val cx = when (j.lane) {
                 0 -> 0.17f
                 2 -> 0.83f
@@ -453,6 +461,28 @@ fun GameplayScreen(
             }
         }
 
+        // Milestone combo: kecil di atas, tidak menutupi jalur not
+        val milestone = when {
+            hud.combo >= 100 -> hud.combo / 100 * 100
+            hud.combo >= 50 -> 50
+            hud.combo >= 25 -> 25
+            else -> 0
+        }
+        var shownMilestone by remember { androidx.compose.runtime.mutableStateOf(0) }
+        LaunchedEffect(milestone) {
+            shownMilestone = milestone
+            kotlinx.coroutines.delay(1200L)
+            shownMilestone = 0
+        }
+        if (shownMilestone > 0 && !hud.paused) {
+            androidx.compose.material3.Text(
+                text = "COMBO $shownMilestone!",
+                color = LampYellow,
+                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 128.dp),
+            )
+        }
+
         // 5. Big Floating Judgement Text (PAS! / BAGUS! / TERLEWAT)
         val judgement = hud.latestJudgement
         if (judgement != null) {
@@ -536,6 +566,29 @@ fun GameplayScreen(
                             modifier = Modifier.size(14.dp),
                         )
                     }
+                }
+                // Rock Meter: merah = bahaya
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(96.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(DeepAbyss.copy(alpha = 0.78f))
+                        .border(0.8.dp, ChromeDark, RoundedCornerShape(3.dp)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(hud.rockMeter.coerceIn(0f, 1f))
+                            .height(5.dp)
+                            .background(
+                                when {
+                                    hud.rockMeter < 0.25f -> BloodRed
+                                    hud.rockMeter < 0.55f -> LampYellow
+                                    else -> Tosca
+                                },
+                            ),
+                    )
                 }
                 // Compact overdrive charge bar
                 Box(
@@ -692,6 +745,8 @@ fun GameplayScreen(
                         com.example.ui.components.PauseSettings(
                             volume, onVolume, offsetMs, onOffset, fireEnabled, onFire,
                             vibrateEnabled, onVibrate, hud.reduceFlashes, onReduceFlashes,
+                            failMode, onFailMode,
+                            sfxVolume, onSfxVolume, speed, onSpeed,
                         )
                         GlossyButton(
                             text = "PILIH LAGU",
@@ -1159,7 +1214,7 @@ private fun FretboardCanvas(
         }
 
         // Semburan tiap ketukan yang kena, seperti Guitar Hero
-        hud.latestJudgement?.let { j ->
+        hud.hitEffects.forEach { j ->
             val age = (System.currentTimeMillis() - j.createdAtMs) / 380f
             if (j.colorType != 3 && age in 0f..1f) {
                 val lane = j.lane.coerceIn(0, 2)

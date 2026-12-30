@@ -135,10 +135,16 @@ fun ResultsScreen(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "${result.difficulty.label} · Panggung Terang ${result.cityLightPct}%",
+                    text = if (result.failed) "GAGAL · ${result.difficulty.label}" else if (result.practice) "LATIHAN · ${result.difficulty.label}" else "${result.difficulty.label} · Panggung Terang ${result.cityLightPct}%",
                     style = MaterialTheme.typography.labelMedium,
                     color = Tosca,
                 )
+                if (result.xpGained > 0) {
+                    Text("+${result.xpGained} XP", style = MaterialTheme.typography.labelMedium, color = LampYellow)
+                }
+                result.newBadges.forEach {
+                    Text("Badge baru: $it", style = MaterialTheme.typography.labelMedium, color = LampYellow)
+                }
             }
 
             PosterPanel(

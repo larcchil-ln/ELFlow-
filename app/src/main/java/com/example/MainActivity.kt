@@ -237,6 +237,7 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                     )
 
                     AppScreen.SONG_SELECT -> SongSelectScreen(
+                        progress = viewModel.progress.collectAsState().value,
                         selectedDifficulty = difficulty,
                         controlMode = controlMode,
                         blinkInTouchMode = blinkInTouchMode,
@@ -302,6 +303,12 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         vibrateEnabled = viewModel.vibration.collectAsState().value,
                         onVibrate = viewModel::setVibration,
                         onReduceFlashes = viewModel::setReduceFlashes,
+                        failMode = viewModel.failMode.collectAsState().value,
+                        onFailMode = viewModel::setFailMode,
+                        sfxVolume = viewModel.sfxVolume.collectAsState().value,
+                        onSfxVolume = viewModel::setSfxVolume,
+                        speed = viewModel.practiceSpeed.collectAsState().value,
+                        onSpeed = viewModel::setPracticeSpeed,
                     )
 
                     AppScreen.RESULTS -> {

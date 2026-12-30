@@ -30,8 +30,8 @@ enum class Difficulty(
 ) {
     SANTAI("Santai", 600L, 600L, false, 1800L, 1.0f),
     NORMAL("Normal", 400L, 400L, true, 2000L, 1.25f),
-    GILA("Gila", 250L, 350L, true, 2000L, 1.6f),
-    EXPERT("Expert", 170L, 350L, true, 2000L, 2.0f),
+    GILA("Gila", 160L, 350L, true, 2000L, 1.6f),
+    EXPERT("Expert", 105L, 350L, true, 2000L, 2.0f),
 }
 
 enum class NoteType(val label: String) {
@@ -154,6 +154,21 @@ fun accuracyPercent(perfect: Int, great: Int, good: Int, miss: Int): Int {
     return ((perfect + great * 0.8f + good * 0.55f) / total * 100f + 0.5f).toInt().coerceIn(0, 100)
 }
 
+/** Meter performa 0..1. Nilai awal untuk tuning lewat playtest. */
+object RockMeter {
+    const val START = 0.5f
+
+    fun next(current: Float, judgement: Judgement): Float {
+        val delta = when (judgement) {
+            Judgement.PERFECT -> 0.03f
+            Judgement.GREAT -> 0.02f
+            Judgement.GOOD -> 0.01f
+            Judgement.MISS -> -0.07f
+        }
+        return (current + delta).coerceIn(0f, 1f)
+    }
+}
+
 @Immutable
 data class SongRecord(
     val songKey: String,
@@ -189,6 +204,10 @@ data class GameResult(
     val isNewRecord: Boolean,
     val isTutorial: Boolean,
     val greatCount: Int = 0,
+    val failed: Boolean = false,
+    val practice: Boolean = false,
+    val xpGained: Int = 0,
+    val newBadges: List<String> = emptyList(),
 )
 
 @Immutable
@@ -213,6 +232,7 @@ data class GameplayHudState(
     val accuracy: Int = 100,
     val cityLightProgress: Float = 0f,
     val overdriveMeter: Float = 0f,
+    val rockMeter: Float = RockMeter.START,
     val overdriveActive: Boolean = false,
     val overdriveRemainingSec: Float = 0f,
     val weatherTier: Int = 0,
@@ -228,6 +248,7 @@ data class GameplayHudState(
     val missCount: Int = 0,
     val notes: List<ChartNote> = emptyList(),
     val latestJudgement: FloatingJudgement? = null,
+    val hitEffects: List<FloatingJudgement> = emptyList(),
     val nextGuideNote: ChartNote? = null,
     val guideCountdownFrac: Float = 0f,
     val guideMatchedFlash: Float = 0f,

@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -24,11 +26,27 @@ fun PauseSettings(
     onVibrate: (Boolean) -> Unit,
     reduceFlashes: Boolean,
     onReduceFlashes: (Boolean) -> Unit,
+    failMode: Boolean,
+    onFailMode: (Boolean) -> Unit,
+    sfxVolume: Float,
+    onSfxVolume: (Float) -> Unit,
+    speed: Float,
+    onSpeed: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Pengaturan", color = LampYellow, style = MaterialTheme.typography.titleLarge)
         Text("Volume musik ${(volume * 100).toInt()}%", color = WarmWhite)
         Slider(value = volume, onValueChange = onVolume)
+        Text("Volume efek suara ${(sfxVolume * 100).toInt()}%", color = WarmWhite)
+        Slider(value = sfxVolume, onValueChange = onSfxVolume)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Tempo latihan", color = WarmWhite, modifier = Modifier.weight(1f))
+            listOf(0.7f, 0.85f, 1f).forEach { s ->
+                TextButton(onClick = { onSpeed(s) }) {
+                    Text("${(s * 100).toInt()}%", color = if (speed == s) LampYellow else SoftBlueGrey)
+                }
+            }
+        }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -43,6 +61,7 @@ fun PauseSettings(
         SettingSwitch("Efek api", fire, onFire)
         SettingSwitch("Getaran", vibrate, onVibrate)
         SettingSwitch("Kurangi kilatan", reduceFlashes, onReduceFlashes)
+        SettingSwitch("Bisa gagal (Rock Meter)", failMode, onFailMode)
     }
 }
 

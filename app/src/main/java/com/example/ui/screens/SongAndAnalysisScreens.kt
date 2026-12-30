@@ -101,6 +101,7 @@ fun SongSelectScreen(
     history: List<Pair<String, String>> = emptyList(),
     onPlayHistory: (String) -> Unit = {},
     onPlayRecord: (String, Difficulty) -> Unit = { _, _ -> },
+    progress: com.example.model.PlayerProgress = com.example.model.PlayerProgress(),
 ) {
     val isBlinkActive = controlMode == ControlMode.KEDIP || blinkInTouchMode
 
@@ -188,6 +189,33 @@ fun SongSelectScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = LampYellowLight,
                     )
+                }
+            }
+
+            // Level & badge (ketuk untuk melihat daftar)
+            var showBadges by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(NightIndigo.copy(alpha = 0.92f))
+                    .clickable { showBadges = !showBadges }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "Level ${progress.level} · ${progress.xpInLevel}/${com.example.model.PlayerProgress.XP_PER_LEVEL} XP · " +
+                        "Badge ${progress.unlocked.size}/${com.example.model.Achievement.values().size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LampYellow,
+                )
+                if (showBadges) {
+                    com.example.model.Achievement.values().forEach { a ->
+                        Text(
+                            "${if (a in progress.unlocked) "✓" else "○"} ${a.title}: ${a.description}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (a in progress.unlocked) Tosca else SoftBlueGrey,
+                        )
+                    }
                 }
             }
 

@@ -572,6 +572,21 @@ object AudioChartAnalyzer {
             }
         }
 
+        // Gila/Expert: ambil juga onset yang lebih halus (double kick, riff cepat).
+        // Tetap dari onset asli lagu, jadi not tetap menempel pada musik.
+        if (difficulty == Difficulty.GILA || difficulty == Difficulty.EXPERT) {
+            val mult = if (difficulty == Difficulty.EXPERT) 1.02f else 1.12f
+            val spacing = difficulty.minGapTouchMs * 3 / 4
+            for ((flux, isBass) in listOf(bassFlux to true, midFlux to false)) {
+                pickOnsetPeaks(flux, thresholdMult = mult, minGapFrames = minPeakFrames).forEach { fIdx ->
+                    val q = quantize(fIdx)
+                    if (frameEnergy[fIdx] > avgSongEnergy * 0.3f && merged.keys.none { abs(it - q) < spacing }) {
+                        merged[q] = Triple(if (isBass) flux[fIdx] else 0f, if (isBass) 0f else flux[fIdx], fIdx)
+                    }
+                }
+            }
+        }
+
         val candidates = merged.keys.sorted().map { tMs ->
             val (bs, ms, fIdx) = merged[tMs]!!
             Candidate(
@@ -594,10 +609,14 @@ object AudioChartAnalyzer {
         var chordIndex = 0
         val dense = difficulty == Difficulty.GILA || difficulty == Difficulty.EXPERT
         val chordEvery = when (difficulty) {
-            Difficulty.EXPERT -> 5
-            Difficulty.GILA -> 7
+            Difficulty.EXPERT -> 4
+            Difficulty.GILA -> 6
             else -> 12
         }
+
+        var holdIndex = 0
+        var lastTapLane = -1
+        var runDir = 1
 
         for (cand in candidates) {
             if (cand.timeMs < 600L || cand.timeMs > durationMs - 800L) continue
@@ -648,6 +667,19 @@ object AudioChartAnalyzer {
                     endMs = cand.timeMs
                     countSinceFirefly = 0
                 }
+                // Hold ganda (Expert bisa tiga lajur) pada nada panjang
+                !isBlinkMode && !holding && difficulty.allowDoubles && cand.holdDurationMs >= 420L &&
+                    countSinceChord >= chordEvery / 2 && strength > 0.4f && cand.sectionLoudness > 0.45f -> {
+                    countSinceChord = 0
+                    chordIndex++
+                    val holdEnd = (cand.timeMs + cand.holdDurationMs.coerceAtMost(1800L)).coerceAtMost(durationMs - 400L)
+                    for (l in chordLanes) {
+                        notes.add(ChartNote(noteId++, cand.timeMs, holdEnd, NoteType.HOLD, l))
+                        lastHoldEndByLane[l] = holdEnd
+                    }
+                    lastNoteStartMs = cand.timeMs
+                    continue
+                }
                 chordReady -> {
                     countSinceChord = 0
                     chordIndex++
@@ -668,7 +700,7 @@ object AudioChartAnalyzer {
                     endMs = cand.timeMs
                 }
                 canHold -> {
-                    val preferredLane = if (nb >= nm) 0 else 2
+                    val preferredLane = holdIndex++ % 3 // bergiliran agar semua warna muncul
                     lane = if (preferredLane in freeLanes) preferredLane else freeLanes.first()
                     type = NoteType.HOLD
                     endMs = (cand.timeMs + cand.holdDurationMs.coerceAtMost(1800L)).coerceAtMost(durationMs - 400L)
@@ -680,7 +712,15 @@ object AudioChartAnalyzer {
                         nm > nb * 1.15f -> 2
                         else -> 1
                     }
-                    lane = if (preferredLane in freeLanes) preferredLane else freeLanes.first()
+                    var picked = if (preferredLane in freeLanes) preferredLane else freeLanes.first()
+                    // Rentetan cepat jadi pola tangga, tidak menumpuk di satu lajur
+                    if (dense && lastTapLane >= 0 && cand.timeMs - lastNoteStartMs < maxOf(170.0, beatMs * 0.6).toLong()) {
+                        if (lastTapLane + runDir !in 0..2) runDir = -runDir
+                        val step = lastTapLane + runDir
+                        picked = if (step in freeLanes) step else freeLanes.firstOrNull { it != lastTapLane } ?: picked
+                    }
+                    lane = picked
+                    lastTapLane = picked
                     type = when (lane) {
                         0 -> NoteType.LEFT
                         2 -> NoteType.RIGHT

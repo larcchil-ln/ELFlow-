@@ -69,6 +69,28 @@ class LocalGameStorage(context: Context) {
         get() = prefs.getBoolean("fire_effects", true)
         set(value) = prefs.edit().putBoolean("fire_effects", value).apply()
 
+    /** Mati = mode latihan (no-fail), perilaku bawaan. */
+    var failMode: Boolean
+        get() = prefs.getBoolean("fail_mode", false)
+        set(value) = prefs.edit().putBoolean("fail_mode", value).apply()
+
+    var sfxVolume: Float
+        get() = prefs.getFloat("sfx_volume", 1f)
+        set(value) = prefs.edit().putFloat("sfx_volume", value.coerceIn(0f, 1f)).apply()
+
+    fun loadProgress() = com.example.model.PlayerProgress(
+        xp = prefs.getInt("xp", 0),
+        unlocked = com.example.model.Achievement.values()
+            .filter { it.name in prefs.getStringSet("badges", emptySet()).orEmpty() }.toSet(),
+        sSongs = prefs.getStringSet("s_songs", emptySet()).orEmpty().toSet(),
+    )
+
+    fun saveProgress(p: com.example.model.PlayerProgress) = prefs.edit()
+        .putInt("xp", p.xp)
+        .putStringSet("badges", p.unlocked.map { it.name }.toSet())
+        .putStringSet("s_songs", p.sSongs)
+        .apply()
+
     var vibration: Boolean
         get() = prefs.getBoolean("vibration", true)
         set(value) = prefs.edit().putBoolean("vibration", value).apply()

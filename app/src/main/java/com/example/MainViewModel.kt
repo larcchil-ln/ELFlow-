@@ -26,6 +26,7 @@ import com.example.model.SongRecord
 import com.example.model.TimingWindows
 import com.example.model.accuracyPercent
 import com.example.model.comboMultiplier
+import com.example.model.RockMeter
 import com.example.vision.EyeTrackingEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -49,7 +50,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = LocalGameStorage(application)
     val eyeEngine = EyeTrackingEngine()
     private val audioEngine = AudioPlaybackEngine(application)
-    private val sfx = SoundEffectsPlayer().apply { enabled = storage.soundEnabled }
+    private val sfx = SoundEffectsPlayer().apply {
+        enabled = storage.soundEnabled
+        volume = storage.sfxVolume
+    }
 
     private val _screen = MutableStateFlow(AppScreen.SPLASH)
     val screen: StateFlow<AppScreen> = _screen.asStateFlow()
@@ -358,6 +362,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _vibration = MutableStateFlow(storage.vibration)
     val vibration = _vibration.asStateFlow()
+    private val _failMode = MutableStateFlow(storage.failMode)
+    val failMode = _failMode.asStateFlow()
+    fun setFailMode(on: Boolean) {
+        storage.failMode = on
+        _failMode.value = on
+    }
+
+    private var rockMeter = RockMeter.START
+    private var songFailed = false
+
+    private val _sfxVolume = MutableStateFlow(storage.sfxVolume)
+    val sfxVolume = _sfxVolume.asStateFlow()
+    fun setSfxVolume(value: Float) {
+        storage.sfxVolume = value
+        sfx.volume = value
+        _sfxVolume.value = value
+    }
+
+    private val _practiceSpeed = MutableStateFlow(1f)
+    val practiceSpeed = _practiceSpeed.asStateFlow()
+    private var usedPractice = false
+    fun setPracticeSpeed(value: Float) {
+        audioEngine.speed = value
+        _practiceSpeed.value = audioEngine.speed
+        if (value < 1f) usedPractice = true
+    }
+
+    init {
+        audioEngine.onInterrupted = { pauseGame() }
+    }
+
+    private val _progress = MutableStateFlow(storage.loadProgress())
+    val progress = _progress.asStateFlow()
+
     fun setVibration(on: Boolean) {
         storage.vibration = on
         _vibration.value = on
@@ -463,6 +501,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         missCount = 0
         overdriveMeter = 0f
         overdriveEndMs = 0L
+        rockMeter = RockMeter.START
+        songFailed = false
+        usedPractice = audioEngine.speed < 1f
         overdriveCooldownUntilMs = 0L
         hitFlashLeft = 0f
         hitFlashCenter = 0f
@@ -558,7 +599,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 // Single source of truth song clock from Media3 ExoPlayer
                 val rawSongMs = audioEngine.currentSongTimeMs()
-                val songMs = (rawSongMs - storage.totalOffsetMs).coerceAtLeast(0L)
+                val songMs = (rawSongMs - (storage.totalOffsetMs * audioEngine.speed).toLong()).coerceAtLeast(0L)
 
                 // "Uji ritme" audible click right at each note timestamp
                 if (_rhythmTestMode.value) {
@@ -708,6 +749,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     accuracy = accuracy,
                     cityLightProgress = cityProgress,
                     overdriveMeter = overdriveMeter,
+                    rockMeter = rockMeter,
                     overdriveActive = overdriveActive,
                     overdriveRemainingSec = odRemSec,
                     weatherTier = weatherTier,
@@ -736,7 +778,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isTutorial = chart.isTutorial,
                 )
 
-                if (audioEngine.isFinished() || rawSongMs >= chart.durationMs - 60L) {
+                if (songFailed || audioEngine.isFinished() || rawSongMs >= chart.durationMs - 60L) {
                     finishSong(chart)
                     break
                 }
@@ -751,7 +793,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val idx = lane.coerceIn(0, 2)
         touchLaneHeldCount[idx]++
         if (_screen.value != AppScreen.PLAYING || _hud.value.paused) return
-        val songMs = (audioEngine.currentSongTimeMs() - storage.totalOffsetMs).coerceAtLeast(0L)
+        val songMs = (audioEngine.currentSongTimeMs() - (storage.totalOffsetMs * audioEngine.speed).toLong()).coerceAtLeast(0L)
         val nowWall = System.currentTimeMillis()
         val inputType = when (idx) {
             0 -> NoteType.LEFT
@@ -770,7 +812,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Upward swipe anywhere on fretboard catches Firefly notes. */
     fun onSwipeUpFirefly() {
         if (_screen.value != AppScreen.PLAYING || _hud.value.paused) return
-        val songMs = (audioEngine.currentSongTimeMs() - storage.totalOffsetMs).coerceAtLeast(0L)
+        val songMs = (audioEngine.currentSongTimeMs() - (storage.totalOffsetMs * audioEngine.speed).toLong()).coerceAtLeast(0L)
         handlePlayerInput(NoteType.FIREFLY, songMs, System.currentTimeMillis())
     }
 
@@ -812,7 +854,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             NoteType.RIGHT -> 2
             else -> 1
         }
-        if (inputLane == lastNoteHitLane && nowWall - lastNoteHitWallMs < 110L) {
+        if (isBlinkTrackingActive && inputLane == lastNoteHitLane && nowWall - lastNoteHitWallMs < 110L) {
             return
         }
 
@@ -909,6 +951,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        rockMeter = RockMeter.next(rockMeter, judgement)
+        if (rockMeter <= 0f && _failMode.value && currentAnalyzed?.chart?.isTutorial != true) {
+            songFailed = true
+        }
+
         val label = when (judgement) {
             Judgement.PERFECT -> if (type == NoteType.HOLD) "MEMBARA!" else "PAS!"
             Judgement.GREAT -> "HEBAT!"
@@ -920,8 +967,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> lane.coerceIn(0, 2) // 0=Gold, 1=Red, 2=Tosca
         }
         judgementSeq++
+        val effect = FloatingJudgement(judgementSeq, label, lane, nowWall, colorType, timing)
         _hud.value = _hud.value.copy(
-            latestJudgement = FloatingJudgement(judgementSeq, label, lane, nowWall, colorType, timing),
+            latestJudgement = effect,
+            hitEffects = _hud.value.hitEffects.filter { nowWall - it.createdAtMs < 400L } + effect,
         )
     }
 
@@ -930,6 +979,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val total = (perfectCount + greatCount + goodCount + missCount).coerceAtLeast(1)
         val accuracy = accuracyPercent(perfectCount, greatCount, goodCount, missCount)
         val grade = when {
+            songFailed -> "D"
             accuracy >= 94 -> "S"
             accuracy >= 82 -> "A"
             accuracy >= 68 -> "B"
@@ -941,6 +991,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val isNewRecord = if (chart.isTutorial) {
             storage.hasCompletedTutorial = true
             false
+        } else if (songFailed || usedPractice) {
+            false // lagu gagal tidak disimpan sebagai rekor
         } else {
             val saved = storage.saveRecord(
                 songKey = chart.id,
@@ -975,7 +1027,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cityLightPct = cityLightPct,
             isNewRecord = isNewRecord,
             isTutorial = chart.isTutorial,
+            failed = songFailed,
+            practice = usedPractice,
         )
+        val done = _lastResult.value
+        if (done != null && !chart.isTutorial && !songFailed && !usedPractice) {
+            val before = _progress.value
+            val after = before.afterSong(done)
+            storage.saveProgress(after)
+            _progress.value = after
+            _lastResult.value = done.copy(
+                xpGained = after.xp - before.xp,
+                newBadges = (after.unlocked - before.unlocked).map { it.title },
+            )
+        }
         _screen.value = AppScreen.RESULTS
         updateMenuAmbienceFor(AppScreen.RESULTS)
     }

@@ -848,7 +848,7 @@ object AudioChartAnalyzer {
                 listOf(free.minByOrNull { abs(it - wanted) } ?: free.first())
             }
             val base = group.first()
-            val end = group.maxOf { it.endMs }
+            val end = group.maxOf { it.endTimeMs }
             val hold = base.type == NoteType.HOLD
             lanes.forEach { lane ->
                 val type = when {

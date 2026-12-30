@@ -100,8 +100,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier) {
             val color = LaneColors[lane]
             val holding = n.hitState == HitState.HOLDING
             val head = if (holding) 1f else pos(n.timeMs)
-            if (n.endMs > n.timeMs) {
-                val tail = pos(n.endMs)
+            if (n.endTimeMs > n.timeMs) {
+                val tail = pos(n.endTimeMs)
                 val from = Offset(laneX(lane, head), y(head))
                 val to = Offset(laneX(lane, tail), y(tail))
                 drawLine(color.copy(alpha = 0.35f), from, to, radius * 0.6f, StrokeCap.Round)

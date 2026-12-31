@@ -32,7 +32,11 @@ internal fun arrangeFourLanes(
     val relaxed = difficulty == Difficulty.SANTAI || difficulty == Difficulty.NORMAL
     val barMs = beatMs * 4
     val dense = difficulty == Difficulty.GILA || difficulty == Difficulty.EXPERT
-    val bars = densify(source, beatMs, difficulty).groupBy { it.timeMs }.toSortedMap().entries
+    val full = addOnsets(source, pcm, difficulty, minGap)
+    val times = full.map { it.timeMs }.distinct().sorted()
+    var lastBigBar = -100
+    var lastQuadBar = -100
+    val bars = full.groupBy { it.timeMs }.toSortedMap().entries
         .groupBy { floor((it.key - beatOffsetMs) / barMs).toInt() }
         .toSortedMap()
 
@@ -88,8 +92,8 @@ internal fun arrangeFourLanes(
             }
 
             val second = if (lane + 2 <= 3) lane + 2 else lane - 2
-            val hold = group.any { it.type == NoteType.HOLD }
-            val end = if (hold) group.maxOf { it.endTimeMs } else time
+            var hold = group.any { it.type == NoteType.HOLD }
+            var end = if (hold) group.maxOf { it.endTimeMs } else time
             // Akor hanya di ketukan, paling sering sekali tiap dua ketukan
             val offBeat = Math.floorMod(time - barStart.toLong(), beatMs.toLong().coerceAtLeast(1L))
             val onBeat = offBeat < 70L || offBeat > beatMs - 70.0
@@ -101,7 +105,23 @@ internal fun arrangeFourLanes(
                 ((difficulty == Difficulty.EXPERT && (part == 1 || part == 2)) ||
                     (difficulty == Difficulty.GILA && part == 2))
             lastTime = time
+            // Nada panjang di ketukan: tahan 2 jari (Gila) sampai 3-4 jari (Expert)
+            val gap = (times.getOrNull(times.binarySearch(time) + 1) ?: (time + 2000L)) - time
+            val length = if (dense && onBeat && gap >= 450L && bar - lastBigBar >= 2) {
+                minOf(sustainMs(pcm, time), gap - 120L, 2000L)
+            } else 0L
+            val big = length >= 330L
+            if (big) {
+                hold = true
+                end = time + length
+                lastBigBar = bar
+            }
+            val quad = big && difficulty == Difficulty.EXPERT && bar - lastQuadBar >= 8
+            if (quad) lastQuadBar = bar
             val wanted = when {
+                quad -> listOf(0, 1, 2, 3)
+                big && difficulty == Difficulty.EXPERT -> if (lane < 2) listOf(0, 1, 2) else listOf(1, 2, 3)
+                big -> listOf(lane, second)
                 twin -> listOf(listOf(0, 2), listOf(1, 3), listOf(0, 3))[Math.floorMod(bar, 3)]
                 chord -> listOf(lane, second)
                 else -> listOf(lane)
@@ -123,32 +143,81 @@ internal fun arrangeFourLanes(
 }
 
 /**
- * Gila dan Expert: isi sela kosong dengan not di setengah ketukan, dan jadikan
- * not tahan yang pendek sebagai ketukan biasa. Sela panjang (lagu diam) dibiarkan.
+ * Gila dan Expert: tambahkan not dari pukulan asli lagu di tiga rentang suara
+ * (rendah: kick/bass, tengah: gitar/piano/vokal, tinggi: snare/simbal).
+ * Tidak ada not karangan: bagian yang tidak punya pukulan tetap kosong.
  */
-private fun densify(source: List<ChartNote>, beatMs: Double, difficulty: Difficulty): List<ChartNote> {
+private fun addOnsets(source: List<ChartNote>, pcm: FloatArray, difficulty: Difficulty, minGap: Long): List<ChartNote> {
     if (difficulty != Difficulty.GILA && difficulty != Difficulty.EXPERT) return source
     val notes = source.map {
         if (it.type == NoteType.HOLD && it.endTimeMs - it.timeMs < 700L) {
             it.copy(type = NoteType.LEFT, endTimeMs = it.timeMs)
         } else it
-    }.sortedBy { it.timeMs }
-    val minHole = beatMs * (if (difficulty == Difficulty.EXPERT) 0.9 else 1.4)
-    val half = (beatMs / 2).toLong().coerceAtLeast(150L)
-    val extra = mutableListOf<ChartNote>()
-    var busy = 0L
-    for (i in 0 until notes.size - 1) {
-        busy = maxOf(busy, notes[i].endTimeMs)
-        val next = notes[i + 1].timeMs
-        val hole = next - busy
-        if (hole < minHole || hole > beatMs * 3) continue
-        var t = busy + half
-        while (t <= next - half * 3 / 4) {
-            extra.add(ChartNote(0, t, t, NoteType.LEFT, 0))
-            t += half
+    }
+    val rate = AudioChartAnalyzer.TARGET_SAMPLE_RATE
+    val hop = 256
+    val frames = pcm.size / hop
+    if (frames < 4) return notes
+    val bands = Array(3) { FloatArray(frames) }
+    var low = 0f
+    var mid = 0f
+    for (f in 0 until frames) {
+        for (i in f * hop until (f + 1) * hop) {
+            val x = pcm[i]
+            low += 0.045f * (x - low)
+            mid += 0.5f * (x - mid)
+            bands[0][f] += low * low
+            bands[1][f] += (mid - low) * (mid - low)
+            bands[2][f] += (x - mid) * (x - mid)
         }
+        for (b in 0..2) bands[b][f] = kotlin.math.sqrt(bands[b][f] / hop)
+    }
+    val flux = FloatArray(frames)
+    for (b in 0..2) {
+        val mean = bands[b].average().toFloat().coerceAtLeast(1e-4f)
+        for (f in 2 until frames) flux[f] += (bands[b][f] - bands[b][f - 2]).coerceAtLeast(0f) / mean
+    }
+    val sensitivity = if (difficulty == Difficulty.EXPERT) 1.35f else 1.7f
+    val around = rate / hop / 2 // setengah detik
+    val taken = java.util.TreeSet(notes.map { it.timeMs })
+    val extra = mutableListOf<ChartNote>()
+    var sum = 0f
+    for (f in 0 until minOf(around, frames)) sum += flux[f]
+    for (f in 0 until frames - 1) {
+        if (f + around < frames) sum += flux[f + around]
+        if (f - around - 1 >= 0) sum -= flux[f - around - 1]
+        val average = sum / (minOf(frames - 1, f + around) - maxOf(0, f - around) + 1)
+        val v = flux[f]
+        if (f < 1 || v < 0.25f || v < average * sensitivity || v < flux[f - 1] || v < flux[f + 1]) continue
+        val time = f.toLong() * hop * 1000L / rate
+        if (time < 1500L || time > pcm.size * 1000L / rate - 800L) continue
+        val before = taken.floor(time)
+        val after = taken.ceiling(time)
+        if ((before != null && time - before < minGap) || (after != null && after - time < minGap)) continue
+        // Jangan menimpa not tahan yang sudah ada
+        if (notes.any { it.type == NoteType.HOLD && time > it.timeMs && time < it.endTimeMs }) continue
+        taken.add(time)
+        extra.add(ChartNote(0, time, time, NoteType.LEFT, 0))
     }
     return (notes + extra).sortedBy { it.timeMs }
+}
+
+/** Berapa lama bunyi setelah [timeMs] masih bertahan cukup keras. */
+private fun sustainMs(pcm: FloatArray, timeMs: Long): Long {
+    val rate = AudioChartAnalyzer.TARGET_SAMPLE_RATE
+    val window = rate / 10
+    fun level(index: Int): Float {
+        val start = ((timeMs + 20L) * rate / 1000L).toInt() + index * window
+        if (start < 0 || start + window > pcm.size) return 0f
+        var sum = 0f
+        for (i in start until start + window) sum += pcm[i] * pcm[i]
+        return kotlin.math.sqrt(sum / window)
+    }
+    val first = level(0)
+    if (first <= 0.01f) return 0L
+    var count = 1
+    while (count < 20 && level(count) >= first * 0.65f) count++
+    return count * 100L
 }
 
 /** Perkiraan nada (nomor MIDI) sesaat setelah not dipetik, dicari di rentang E3 sampai A5. */

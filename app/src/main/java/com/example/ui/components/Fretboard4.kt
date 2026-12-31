@@ -228,6 +228,7 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
                 if (holding) {
                     val base = Offset(laneX(lane, 1f), hitY)
                     sparks(base, radius, color, (song % 300f) / 300f, lane * 7)
+                    holdEnergy(from, to, base, radius, color, song)
                 }
             }
             // Not yang terlewat langsung hilang, tidak meluncur ke bawah tombol
@@ -277,7 +278,7 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
                     hud.combo >= 25 -> 0xFFFF8A1F.toInt()
                     else -> 0xFFFFD21F.toInt()
                 }
-                c.drawText("COMBO x${hud.combo}", cx, topY + 34.dp.toPx(), textPaint)
+                c.drawText("COMBO x${hud.combo}", cx, h * 0.17f, textPaint)
             }
             if (last != null && now - last.createdAtMs < 600L) {
                 val pop = 1f + 0.35f * (1f - ((now - last.createdAtMs) / 120f).coerceIn(0f, 1f))
@@ -291,13 +292,13 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
                 textPaint.textSize = 32.dp.toPx() * pop
                 textPaint.color = if (miss) 0xFFFF5566.toInt() else 0xFFF0C8FF.toInt()
                 textPaint.setShadowLayer(16.dp.toPx(), 0f, 0f, if (miss) 0xFF990011.toInt() else 0xFFB33DFF.toInt())
-                c.drawText(label, cx, topY + 70.dp.toPx(), textPaint)
+                c.drawText(label, cx, h * 0.17f + 36.dp.toPx(), textPaint)
                 if (!miss && last.timing.isNotEmpty()) {
                     // Biru = kecepetan, oranye = telat
                     textPaint.textSize = 16.dp.toPx()
                     textPaint.color = if (last.timing == "Telat") 0xFFFFA03A.toInt() else 0xFF5FD4FF.toInt()
                     textPaint.setShadowLayer(8.dp.toPx(), 0f, 0f, android.graphics.Color.BLACK)
-                    c.drawText(last.timing, cx, topY + 94.dp.toPx(), textPaint)
+                    c.drawText(last.timing, cx, h * 0.17f + 60.dp.toPx(), textPaint)
                 }
             }
             textPaint.clearShadowLayer()
@@ -316,6 +317,43 @@ private fun DrawScope.oval(c: Offset, r: Float, brush: Brush) {
 
 private fun DrawScope.halo(c: Offset, r: Float, color: Color, alpha: Float) {
     drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha.coerceIn(0f, 1f)), Color.Transparent), c, r), r, c, blendMode = BlendMode.Plus)
+}
+
+/** Aliran listrik di sepanjang bar yang sedang ditahan, plus api biru di tombolnya. */
+private fun DrawScope.holdEnergy(from: Offset, to: Offset, base: Offset, radius: Float, color: Color, song: Float) {
+    val blue = Color(0xFF3FB8FF)
+    // Dua kilatan bergelombang yang terus bergerak
+    for (strand in 0..1) {
+        val path = Path().apply {
+            moveTo(from.x, from.y)
+            for (i in 1..18) {
+                val q = i / 18f
+                val wave = sin(q * 22f - song / 55f + strand * 3.14f) * radius * 0.3f * (1f - q * 0.6f)
+                lineTo(from.x + (to.x - from.x) * q + wave, from.y + (to.y - from.y) * q)
+            }
+        }
+        drawPath(path, lerp(blue, Color.White, strand * 0.6f).copy(alpha = 0.85f), style = Stroke(3.dp.toPx()), blendMode = BlendMode.Plus)
+    }
+    // Bola energi mengalir naik
+    for (k in 0 until 4) {
+        val q = (song / 520f + k / 4f) % 1f
+        val c = Offset(from.x + (to.x - from.x) * q, from.y + (to.y - from.y) * q)
+        halo(c, radius * 0.6f * (1f - q * 0.5f), Color.White, 0.9f * (1f - q))
+    }
+    // Lidah api biru
+    for (k in -2..2) {
+        val flicker = 0.75f + 0.25f * sin(song / 45f + k * 2.3f)
+        val height = radius * (2.6f - 0.45f * k * k) * flicker
+        val x = base.x + k * radius * 0.34f
+        val tip = x + sin(song / 80f + k) * radius * 0.3f
+        val flame = Path().apply {
+            moveTo(x - radius * 0.3f, base.y)
+            quadraticTo(x - radius * 0.4f, base.y - height * 0.45f, tip, base.y - height)
+            quadraticTo(x + radius * 0.4f, base.y - height * 0.45f, x + radius * 0.3f, base.y)
+            close()
+        }
+        drawPath(flame, Brush.verticalGradient(listOf(Color.Transparent, blue, lerp(color, Color.White, 0.7f)), base.y - height, base.y), blendMode = BlendMode.Plus)
+    }
 }
 
 private fun DrawScope.sparks(base: Offset, radius: Float, color: Color, age: Float, seed: Int) {

@@ -30,13 +30,15 @@ fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier
         modifier
             .clickable(onClick = onClick)
             .skinFrame(if (primary) R.drawable.btn_play else R.drawable.btn_menu, 0.22f)
-            .padding(horizontal = 24.dp, vertical = if (big) 18.dp else 12.dp),
+            .then(if (big) Modifier.height(92.dp) else Modifier)
+            .padding(horizontal = 24.dp, vertical = if (big) 0.dp else 12.dp),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val color = WarmWhite
         val titleStyle = if (primary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            if (big) androidx.compose.foundation.Canvas(Modifier.padding(end = 8.dp).size(24.dp, 28.dp)) {
+            if (big) androidx.compose.foundation.Canvas(Modifier.padding(end = 8.dp).size(20.dp, 24.dp)) {
                 drawPath(androidx.compose.ui.graphics.Path().apply {
                     moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height); close()
                 }, color)
@@ -47,7 +49,7 @@ fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier
             maxLines = 1,
             // Font sama dengan judul "PENGATURAN"
             style = if (big) titleStyle.copy(fontFamily = MetalManiaFontFamily, fontWeight = FontWeight.Normal,
-                fontSize = 48.sp, lineHeight = 54.sp, letterSpacing = 2.sp) else titleStyle,
+                fontSize = 36.sp, lineHeight = 38.sp, letterSpacing = 2.sp) else titleStyle,
         )
         }
         if (subtitle.isNotEmpty()) Text(

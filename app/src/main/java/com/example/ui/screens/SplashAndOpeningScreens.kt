@@ -471,7 +471,7 @@ fun TitleScreen(
             )
 
             // Ruang kosong: poster animatif terlihat di sini
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(0.52f))
 
             Column(
                 modifier = Modifier
@@ -481,7 +481,7 @@ fun TitleScreen(
                         controlsTop.floatValue = it.positionInRoot().y - rootTop.floatValue
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Mode Kontrol Selector (Kedip vs Sentuh)
                 ControlModeSelector(
@@ -490,15 +490,10 @@ fun TitleScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Tombol utama berdenyut mengikuti beat
-                com.example.ui.components.NeonMenuButton("▶  PLAY", "Mulai Petualangan", onStartPlay,
+                // Tombol utama
+                com.example.ui.components.NeonMenuButton("▶  PLAY", "", onStartPlay,
                     Modifier
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            val pulse = 1f + 0.025f * homeBeatKick(timeState.floatValue)
-                            scaleX = pulse
-                            scaleY = pulse
-                        }
                         .testTag("title_start_button"),
                     primary = true,
                     big = true)
@@ -512,6 +507,7 @@ fun TitleScreen(
                         Modifier.weight(1f).testTag("title_calibrate_button"))
                 }
             }
+            Spacer(Modifier.weight(0.48f))
         }
     }
 }

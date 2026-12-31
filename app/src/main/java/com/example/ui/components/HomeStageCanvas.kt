@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -26,7 +25,7 @@ fun homeBeatKick(timeSec: Float): Float {
     return k * k * k
 }
 
-/** Wallpaper beranda dengan denyut halus dan percikan cahaya. */
+/** Wallpaper beranda diam dengan percikan cahaya. */
 @Composable
 fun HomeStageCanvas(
     timeSec: () -> Float,
@@ -37,9 +36,8 @@ fun HomeStageCanvas(
     val bg = ImageBitmap.imageResource(R.drawable.home_bg)
     Canvas(modifier.fillMaxSize()) {
         val t = timeSec()
-        val zoom = 1f + if (reduceFlashes) 0f else 0.006f * homeBeatKick(t)
         drawRect(Color(0xFF0B0B12))
-        withTransform({ scale(zoom, zoom, Offset(size.width / 2f, size.height * 0.3f)) }) { drawCover(bg) }
+        drawCover(bg)
 
         // Gelapkan area tombol supaya teks tetap jelas.
         val top = controlsTopPx().takeIf { it > 0f } ?: (size.height * 0.55f)

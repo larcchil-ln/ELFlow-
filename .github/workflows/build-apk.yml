@@ -3,50 +3,39 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-permissions:
-  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - name: Terapkan perbaikan kode (jika ada)
-        run: |
-          if [ -f perbaikan.patch ]; then
-            git apply perbaikan.patch
-            git rm -q perbaikan.patch
-            git add app
-            git -c user.name=actions -c user.email=actions@github.com commit -qm "Terapkan perbaikan ELFlow"
-            git push
-          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Siapkan keystore dan aturan ukuran
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          test -n "$KEYSTORE_BASE64" || { echo "Secret KEYSTORE_BASE64 belum diisi"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          printf '\n-dontwarn javax.annotation.processing.**\n-dontwarn javax.lang.model.**\n-dontwarn com.google.auto.value.**\n' >> app/proguard-rules.pro
-          sed -i '/^ *ndk {/,/^ *}/d' app/build.gradle.kts
-          printf '\nandroid { splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a"); isUniversalApk = false } } }\n' >> app/build.gradle.kts
-          printf '\nandroid { packaging { jniLibs { useLegacyPackaging = true } } }\n' >> app/build.gradle.kts
-      - name: Build APK rilis
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Build APK (rilis jika ada keystore, kalau tidak debug)
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --stacktrace
-      - name: Cek ukuran
-        run: ls -lh app/build/outputs/apk/release/*.apk
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            export KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+            printf '\n-dontwarn javax.annotation.processing.**\n-dontwarn javax.lang.model.**\n-dontwarn com.google.auto.value.**\n' >> app/proguard-rules.pro
+            sed -i '/^ *ndk {/,/^ *}/d' app/build.gradle.kts
+            printf '\nandroid { splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a"); isUniversalApk = false } } }\n' >> app/build.gradle.kts
+            printf '\nandroid { packaging { jniLibs { useLegacyPackaging = true } } }\n' >> app/build.gradle.kts
+            ./gradlew :app:assembleRelease --stacktrace
+          else
+            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+            ./gradlew :app:assembleDebug --stacktrace
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ELFlow-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
     val boardSkin = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.skin_board).asImageBitmap() }
     val pads = rememberSkins(com.example.R.drawable.skin_pad_0, com.example.R.drawable.skin_pad_1, com.example.R.drawable.skin_pad_2, com.example.R.drawable.skin_pad_3)
     val gems = rememberSkins(com.example.R.drawable.skin_note_0, com.example.R.drawable.skin_note_1, com.example.R.drawable.skin_note_2, com.example.R.drawable.skin_note_3)
+    val skullGuitar = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.guitar_skull).asImageBitmap() }
+    val ghostGuitar = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.guitar_ghost).asImageBitmap() }
     val metalFont = androidx.core.content.res.ResourcesCompat.getFont(
         androidx.compose.ui.platform.LocalContext.current, com.example.R.font.metal_mania,
     )
@@ -114,11 +117,12 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
         val h = size.height
         val cx = w / 2f
         val hitHalf = w * 0.42f
-        // Ukuran mengikuti gambar fretboard: lebar garis neon bawah 786 px, atas 212 px
+        // Ukuran mengikuti gambar fretboard: lebar garis neon bawah 786, atas 212
         val topHalf = hitHalf * 212f / 786f
-        val unit = hitHalf * 1.5f / 786f
+        // Gambar papan selebar layar (lebar asli 1080 px)
+        val baseHeight = baseSkin.height * w / 1080f
         val topY = h * 0.31f
-        val hitY = minOf(h * 0.86f, h - 300f * unit)
+        val hitY = minOf(h * 0.86f, h - baseHeight)
         fun half(p: Float) = topHalf + (hitHalf - topHalf) * p
         fun y(p: Float) = topY + (hitY - topY) * p
         fun x(lane: Float, p: Float) = cx - half(p) + half(p) * 2f * (lane / 4f)
@@ -127,15 +131,21 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
 
         val beatMs = 60_000f / hud.bpm.coerceAtLeast(60)
 
-        // Fretboard asli: badan papan diregangkan antara topY dan hitY, tengkorak di bawahnya tetap proporsional
-        val unitY = (hitY - topY) / 858f
+        // Dua gitar hiasan di kiri dan kanan papan
+        fun guitar(image: androidx.compose.ui.graphics.ImageBitmap, center: Offset, height: Float, degrees: Float) =
+            rotate(degrees, center) { sprite(image, center, height * image.width / image.height) }
+        guitar(skullGuitar, Offset(w * 0.16f, h * 0.355f), h * 0.27f, -12f)
+        guitar(ghostGuitar, Offset(w * 0.81f, h * 0.29f), h * 0.25f, 10f)
+
+        // Papan: 40 baris hiasan di atas ujung, 1200 baris sampai garis tombol, lalu bagian bawah
         fun board(image: androidx.compose.ui.graphics.ImageBitmap, top: Float, height: Float) = drawImage(
             image,
-            dstOffset = androidx.compose.ui.unit.IntOffset((cx - 473f * unit).toInt(), top.toInt()),
-            dstSize = androidx.compose.ui.unit.IntSize((941f * unit).toInt(), height.toInt() + 1),
+            dstOffset = androidx.compose.ui.unit.IntOffset(0, top.toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), height.toInt() + 1),
         )
-        board(boardSkin, topY - 92f * unitY, 950f * unitY)
-        board(baseSkin, hitY, 322f * unit)
+        val perRow = (hitY - topY) / 1200f
+        board(boardSkin, topY - 40f * perRow, 1240f * perRow)
+        board(baseSkin, hitY, baseHeight)
 
         // Fret logam bergerak mengikuti ketukan
         val first = ((song - hud.beatOffsetMs) / beatMs).toInt()
@@ -143,7 +153,7 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val p = pos(hud.beatOffsetMs + (n * beatMs).toLong())
             if (p <= 0f || p >= 1.15f) continue
             val strong = n % 4 == 0
-            drawLine(Color.White.copy(alpha = if (strong) 0.45f else 0.18f), Offset(x(0f, p), y(p)), Offset(x(4f, p), y(p)), (if (strong) 3f else 1.5f).dp.toPx() * (0.4f + p))
+            drawLine(Color.White.copy(alpha = if (strong) 0.45f else 0.18f), Offset(x(0.15f, p), y(p)), Offset(x(3.85f, p), y(p)), (if (strong) 3f else 1.5f).dp.toPx() * (0.4f + p))
         }
         // Saat star power rel menyala biru
         if (hud.overdriveActive) for (edge in listOf(0f, 4f)) {
@@ -158,8 +168,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val lit = p.coerceIn(0f, 1f)
             val c = Offset(laneX(lane, 1f), hitY + 6.dp.toPx() * p)
             if (lit > 0.05f) halo(c, radius * 1.9f, LaneColors[lane], 0.8f * lit)
-            val padWidth = hitHalf * 0.62f * (1f - 0.06f * p)
-            sprite(pads[lane], c.copy(y = c.y - padWidth * 0.066f), padWidth, 0.85f + 0.15f * lit)
+            val padWidth = hitHalf * 0.58f * (1f - 0.06f * p)
+            sprite(pads[lane], c.copy(y = c.y - padWidth * 0.125f), padWidth, 0.85f + 0.15f * lit)
             if (lit > 0.05f) halo(c, radius * 0.9f, LaneColors[lane], lit)
         }
 
@@ -199,8 +209,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             if (head <= 0.01f || (!holding && song - n.timeMs > 90f)) continue
             val r = radius * (0.45f + 0.55f * head.coerceAtMost(1f))
             val c = Offset(laneX(lane, head), y(head))
-            val noteWidth = half(head.coerceAtMost(1f)) * 0.65f
-            sprite(gems[lane], c.copy(y = c.y - noteWidth * 0.066f), noteWidth)
+            val noteWidth = half(head.coerceAtMost(1f)) * 0.62f
+            sprite(gems[lane], c.copy(y = c.y - noteWidth * 0.086f), noteWidth)
             if (n.starPhrase > 0) starMark(c.copy(y = c.y - r * 0.15f), r * 0.85f)
         }
 

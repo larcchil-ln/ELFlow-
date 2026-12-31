@@ -56,18 +56,13 @@ fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
 
     Canvas(Modifier.fillMaxSize()) {
         val t = timeSec()
-        val kick = homeBeatKick(t)
+        val kick = 0f // tanpa denyut
         val w = size.width
         val h = size.height
         val s = w / 1024f
         drawRect(Night)
 
-        // Kamera maju pelan saat masuk, lalu berdenyut mengikuti ketukan.
-        val intro = (t / 1.4f).coerceIn(0f, 1f)
-        val zoom = 1f + 0.12f * (1f - intro) * (1f - intro) + 0.008f * kick
-        withTransform({ scale(zoom, zoom, Offset(w / 2f, h * 0.35f)) }) {
-            drawCover(poster)
-        }
+        drawCover(poster)
 
         // Sorot lampu menyapu
         val beamPath = androidx.compose.ui.graphics.Path()

@@ -294,6 +294,7 @@ fun MetalStormSettingsDialog(
     onVolume: (Float) -> Unit = {},
     sfxVolume: Float = 1f,
     onSfxVolume: (Float) -> Unit = {},
+    onOpenGamepad: () -> Unit = {},
 ) {
     Dialog(onDismissRequest = onDismiss) {
         PosterPanel(
@@ -414,6 +415,14 @@ fun MetalStormSettingsDialog(
                     },
                     testTag = "settings_calibrate_button",
                 )
+
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenGamepad()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Atur Gamepad", color = LampYellow) }
             }
         }
     }

@@ -4,6 +4,8 @@ import androidx.compose.runtime.collectAsState
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,6 +55,13 @@ import com.example.ui.theme.InkNight
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private val gamepad by lazy { GamepadControls(this, viewModel) }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        gamepad.handle(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        gamepad.handle(event) || super.dispatchGenericMotionEvent(event)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -61,7 +70,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
             ELFlowTheme {
-                ELFlowApp(viewModel = viewModel)
+                ELFlowApp(viewModel = viewModel, onOpenGamepad = { gamepad.showMapping = true })
+                if (gamepad.showMapping) GamepadMappingScreen(gamepad)
             }
         }
     }
@@ -78,7 +88,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ELFlowApp(viewModel: MainViewModel) {
+private fun ELFlowApp(viewModel: MainViewModel, onOpenGamepad: () -> Unit) {
     val context = LocalContext.current
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val soundEnabled by viewModel.soundEnabled.collectAsStateWithLifecycle()
@@ -343,6 +353,7 @@ private fun ELFlowApp(viewModel: MainViewModel) {
                         }
                     },
                     onDismiss = { showSettingsDialog = false },
+                    onOpenGamepad = onOpenGamepad,
                 )
             }
         }

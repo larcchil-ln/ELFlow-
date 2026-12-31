@@ -410,14 +410,16 @@ fun GameplayScreen(
 
                             for (change in event.changes) {
                                 val pid = change.id
-                                val lane = ((change.position.x / width) * hud.lanes).toInt().coerceIn(0, hud.lanes - 1)
+                                // 4 senar: hanya lingkaran tombol yang merespons (-1 = di luar)
+                                val lane = if (hud.lanes == 4) com.example.ui.components.padAt(change.position.x, change.position.y, width, height)
+                                else ((change.position.x / width) * hud.lanes).toInt().coerceIn(0, hud.lanes - 1)
 
                                 when {
                                     change.pressed && !change.previousPressed -> {
                                         pointerStartY[pid] = change.position.y
                                         // Lower ~65% acts as immediate lane disc hit/hold zone
                                         // 4 senar: hanya daerah tombol di bawah yang merespons
-                                        if (change.position.y >= height * (if (hud.lanes == 4) 0.62f else 0.34f)) {
+                                        if (lane >= 0 && (hud.lanes == 4 || change.position.y >= height * 0.34f)) {
                                             pointerLanes[pid] = lane
                                             onLanePress(lane, false)
                                             buzz(HapticFeedbackType.TextHandleMove)
@@ -428,7 +430,7 @@ fun GameplayScreen(
                                     change.pressed && change.previousPressed -> {
                                         val startY = pointerStartY[pid] ?: change.position.y
                                         val held = pointerLanes[pid]
-                                        if (hud.lanes == 4 && held != null && held != lane) {
+                                        if (hud.lanes == 4 && held != null && lane >= 0 && held != lane) {
                                             onLaneRelease(held)
                                             pointerLanes[pid] = lane
                                             onLanePress(lane, true)

@@ -124,7 +124,9 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
         val topY = h * 0.31f
         val hitY = minOf(h * 0.82f, h - baseHeight)
         fun half(p: Float) = topHalf + (hitHalf - topHalf) * p
-        fun y(p: Float) = topY + (hitY - topY) * p
+        // Titik tengah lubang ring sedikit di atas hitY: not mendarat tepat di situ
+        val ringY = hitY - hitHalf * 0.035f
+        fun y(p: Float) = topY + (ringY - topY) * p
         fun x(lane: Float, p: Float) = cx - half(p) + half(p) * 2f * (lane / 4f)
         fun laneX(lane: Int, p: Float) = x(lane + 0.5f, p)
         fun pos(timeMs: Long) = (1f - (timeMs - song) / TRAVEL_MS).coerceIn(0f, 1.15f).pow(1.35f)
@@ -212,7 +214,7 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val noteWidth = half(head.coerceAtMost(1f)) * 0.62f
             val star = n.starPhrase > 0
             if (star) halo(c, noteWidth * 0.55f, Color(0xFF7FE9FF), 0.75f + 0.25f * sin(song / 90f))
-            gem3D(c, noteWidth * 0.25f, if (star) lerp(color, Color.White, 0.45f) else color)
+            disc3D(c, noteWidth * 0.30f, if (star) lerp(color, Color.White, 0.45f) else color)
             if (star) starMark(c.copy(y = c.y - noteWidth * 0.12f), noteWidth * 0.22f)
         }
 
@@ -362,15 +364,30 @@ private fun DrawScope.sparks(base: Offset, radius: Float, color: Color, age: Flo
     }
 }
 
-/** Not 3D tanpa cincin: bayangan, badan tebal, kubah mengilap. */
-private fun DrawScope.gem3D(c: Offset, r: Float, color: Color) {
-    fun part(dy: Float, rx: Float, ry: Float, brush: Brush) =
-        drawOval(brush, Offset(c.x - rx, c.y + dy - ry), Size(rx * 2f, ry * 2f))
-    part(r * 0.34f, r * 1.12f, r * 0.55f, androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = 0.5f)))
-    part(r * 0.2f, r, r * 0.56f, androidx.compose.ui.graphics.SolidColor(lerp(color, Color.Black, 0.6f)))
-    part(r * 0.1f, r, r * 0.56f, androidx.compose.ui.graphics.SolidColor(lerp(color, Color.Black, 0.35f)))
-    part(-r * 0.04f, r, r * 0.58f, Brush.radialGradient(
-        listOf(lerp(color, Color.White, 0.75f), color, lerp(color, Color.Black, 0.45f)),
-        Offset(c.x - r * 0.25f, c.y - r * 0.25f), r * 1.25f))
-    part(-r * 0.27f, r * 0.42f, r * 0.14f, androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.85f)))
+/** Not cakram: pinggiran krom, badan berwarna, pusat putih menyala. */
+private fun DrawScope.disc3D(c: Offset, r: Float, color: Color) {
+    fun part(dy: Float, k: Float, brush: Brush) =
+        drawOval(brush, Offset(c.x - r * k, c.y + dy - r * k * 0.55f), Size(r * k * 2f, r * k * 1.1f))
+    fun solid(value: Color) = androidx.compose.ui.graphics.SolidColor(value)
+    part(r * 0.22f, 1.08f, solid(Color.Black.copy(alpha = 0.5f)))
+    part(r * 0.12f, 1f, solid(Color(0xFF6D6D78)))
+    part(0f, 1f, Brush.verticalGradient(listOf(Color.White, Color(0xFFB9BAC6)), c.y - r * 0.55f, c.y + r * 0.55f))
+    part(-r * 0.02f, 0.84f, Brush.verticalGradient(listOf(lerp(color, Color.Black, 0.35f), color), c.y - r * 0.5f, c.y + r * 0.45f))
+    part(-r * 0.06f, 0.46f, solid(lerp(color, Color.Black, 0.45f)))
+    part(-r * 0.1f, 0.34f, Brush.radialGradient(listOf(Color.White, Color.White, lerp(color, Color.White, 0.6f)), Offset(c.x, c.y - r * 0.1f), r * 0.36f))
 }
+
+/** Lajur tombol yang tersentuh, atau -1. Ukurannya sama dengan tata letak di Fretboard4. */
+fun padAt(x: Float, y: Float, width: Float, height: Float): Int {
+    val hitHalf = width * 0.48f
+    val hitY = minOf(height * 0.82f, height - BASE_H * width * (0.48f / 0.42f) / 1080f)
+    val cy = hitY - hitHalf * 0.035f
+    for (lane in 0 until 4) {
+        val dx = (x - (width / 2f - hitHalf + hitHalf * (lane + 0.5f) / 2f)) / (width * 0.105f)
+        val dy = (y - cy) / (width * 0.09f)
+        if (dx * dx + dy * dy <= 1f) return lane
+    }
+    return -1
+}
+
+private const val BASE_H = 323f

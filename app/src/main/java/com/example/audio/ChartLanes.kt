@@ -224,7 +224,7 @@ private fun sustainMs(pcm: FloatArray, timeMs: Long): Long {
 private fun pitchAt(pcm: FloatArray, timeMs: Long): Float {
     val rate = AudioChartAnalyzer.TARGET_SAMPLE_RATE
     val start = ((timeMs + 20L) * rate / 1000L).toInt().coerceIn(0, pcm.size)
-    val count = minOf(4096, pcm.size - start)
+    val count = minOf(2048, pcm.size - start)
     var weighted = 0.0
     var total = 0.0
     for (midi in 52..81) {

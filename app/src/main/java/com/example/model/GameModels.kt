@@ -60,6 +60,7 @@ data class ChartNote(
     val type: NoteType,
     val lane: Int, // 0 = left (Gold), 1 = center/both (Blood Red), 2 = right (Tosca)
     val hitState: HitState = HitState.PENDING,
+    val starPhrase: Int = 0, // 0 = not biasa
 )
 
 @Immutable
@@ -140,12 +141,20 @@ object TimingWindows {
     const val GREAT = 90L
     const val GOOD = 140L
     const val BLINK_SCALE = 1.5f
+
+    /** Batas terluar kena not. Mode sentuh makin ketat di tingkat tinggi; mode kedip tetap longgar. */
+    fun good(difficulty: Difficulty, blink: Boolean): Long = when {
+        blink -> (GOOD * BLINK_SCALE).toLong()
+        difficulty == Difficulty.EXPERT -> 100L
+        difficulty == Difficulty.GILA -> 120L
+        else -> GOOD
+    }
 }
 
 /** Pengali skor dari combo, dibatasi x4. */
 fun comboMultiplier(combo: Int): Int = when {
-    combo >= 50 -> 4
-    combo >= 25 -> 3
+    combo >= 30 -> 4
+    combo >= 20 -> 3
     combo >= 10 -> 2
     else -> 1
 }
@@ -159,12 +168,12 @@ fun accuracyPercent(perfect: Int, great: Int, good: Int, miss: Int): Int {
 object RockMeter {
     const val START = 0.5f
 
-    fun next(current: Float, judgement: Judgement): Float {
+    fun next(current: Float, judgement: Judgement, emptyPress: Boolean = false): Float {
         val delta = when (judgement) {
             Judgement.PERFECT -> 0.03f
             Judgement.GREAT -> 0.02f
             Judgement.GOOD -> 0.01f
-            Judgement.MISS -> -0.07f
+            Judgement.MISS -> if (emptyPress) -0.03f else -0.07f
         }
         return (current + delta).coerceIn(0f, 1f)
     }

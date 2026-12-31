@@ -241,6 +241,7 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             disc(c, r * 0.76f, Color.White)
             disc(c, r * 0.58f, lerp(color, Color.Black, 0.2f))
             disc(c.copy(y = c.y - r * 0.06f), r * 0.28f, lerp(color, Color.White, 0.8f))
+            if (n.starPhrase > 0) starMark(c, r * 0.7f)
         }
 
         // Ledakan api, percikan, dan cincin saat kena
@@ -307,6 +308,21 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
 }
 
 /** Cakram pipih, sesuai sudut pandang papan. */
+/** Bintang putih bergaris gelap di atas not rangkaian star power. */
+internal fun DrawScope.starMark(c: Offset, r: Float) {
+    val star = Path()
+    for (i in 0 until 10) {
+        val angle = Math.PI * i / 5 - Math.PI / 2
+        val radius = if (i % 2 == 0) r else r * 0.45f
+        val x = c.x + (kotlin.math.cos(angle) * radius).toFloat()
+        val y = c.y + (kotlin.math.sin(angle) * radius).toFloat()
+        if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
+    }
+    star.close()
+    drawPath(star, Color.White)
+    drawPath(star, Color.Black, style = Stroke(r * 0.14f))
+}
+
 private fun DrawScope.disc(c: Offset, r: Float, color: Color) {
     drawOval(color, Offset(c.x - r, c.y - r * 0.6f), Size(r * 2f, r * 1.2f))
 }

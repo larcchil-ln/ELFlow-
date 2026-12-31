@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.starMark
 import com.example.model.ChartNote
 import com.example.model.EyeFrame
 import com.example.model.GameplayHudState
@@ -155,7 +156,7 @@ fun GameplayScreen(
     eyeEngine: EyeTrackingEngine,
     eyeFrame: EyeFrame,
     blinkActive: Boolean,
-    onLanePress: (Int) -> Unit,
+    onLanePress: (Int, Boolean) -> Unit,
     onLaneRelease: (Int) -> Unit,
     onSwipeUpFirefly: () -> Unit,
     onTriggerOverdrive: () -> Unit,
@@ -381,7 +382,7 @@ fun GameplayScreen(
                                         // 4 senar: hanya daerah tombol di bawah yang merespons
                                         if (change.position.y >= height * (if (hud.lanes == 4) 0.7f else 0.34f)) {
                                             pointerLanes[pid] = lane
-                                            onLanePress(lane)
+                                            onLanePress(lane, false)
                                             buzz(HapticFeedbackType.TextHandleMove)
                                         }
                                         change.consume()
@@ -393,7 +394,7 @@ fun GameplayScreen(
                                         if (hud.lanes == 4 && held != null && held != lane) {
                                             onLaneRelease(held)
                                             pointerLanes[pid] = lane
-                                            onLanePress(lane)
+                                            onLanePress(lane, true)
                                         }
                                         if (hud.lanes != 4 && pid !in pointerSwiped && startY - change.position.y > swipeThreshold) {
                                             pointerSwiped.add(pid)
@@ -1194,6 +1195,7 @@ private fun FretboardCanvas(
                     )
                 }
             }
+            if (n.starPhrase > 0) starMark(Offset(nx, ny), nRx * 0.55f)
         }
 
         if (fireEnabled) {

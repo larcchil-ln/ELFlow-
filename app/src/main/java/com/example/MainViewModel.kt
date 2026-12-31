@@ -26,6 +26,9 @@ import com.example.model.SongRecord
 import com.example.model.TimingWindows
 import com.example.model.accuracyPercent
 import com.example.model.comboMultiplier
+import com.example.model.markStarPhrases
+import com.example.model.settleStarPhrase
+import com.example.model.STAR_PHRASE_GAIN
 import com.example.model.RockMeter
 import com.example.vision.EyeTrackingEngine
 import kotlinx.coroutines.Job
@@ -473,7 +476,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun resetGameplayMetrics(chart: SongChart) {
-        mutableNotes = chart.notes.map { it.copy(hitState = HitState.PENDING) }.toMutableList()
+        val fresh = chart.notes.map { it.copy(hitState = HitState.PENDING) }
+        mutableNotes = (if (chart.isTutorial) fresh else markStarPhrases(fresh)).toMutableList()
         touchLaneHeldCount.fill(0)
         clickedNoteIds.clear()
         nextLightningIdx = 0
@@ -666,11 +670,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                         if (songMs >= n.endTimeMs - 85L) {
                             mutableNotes[i] = n.copy(hitState = HitState.PERFECT)
-                            registerJudgement(holdStarts[n.id] ?: Judgement.PERFECT, n.lane, n.type, nowWall)
+                            registerJudgement(holdStarts[n.id] ?: Judgement.PERFECT, n.lane, n.type, nowWall, starPhrase = n.starPhrase)
                         } else if (!held && songMs > n.timeMs + 220L && nowWall > holdGraceUntilWall) {
                             // Released too early -> dim & break the tail!
                             mutableNotes[i] = n.copy(hitState = HitState.BROKEN_HOLD)
-                            registerJudgement(Judgement.MISS, n.lane, n.type, nowWall)
+                            registerJudgement(Judgement.MISS, n.lane, n.type, nowWall, starPhrase = n.starPhrase)
                         } else {
                             when (n.lane) {
                                 0 -> holdActiveL = true
@@ -679,7 +683,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             if (shouldTickHoldScore) {
                                 score += (22f * overdriveMult).roundToInt()
-                                overdriveMeter = (overdriveMeter + 0.006f).coerceAtMost(1f)
+                                if (chart.isTutorial) overdriveMeter = (overdriveMeter + 0.006f).coerceAtMost(1f)
                             }
                         }
                     } else if (n.hitState == HitState.PENDING) {
@@ -688,7 +692,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             registerJudgement(Judgement.PERFECT, n.lane, n.type, nowWall)
                         } else if (n.type != NoteType.DARK && songMs > n.timeMs + goodWindowMs()) {
                             mutableNotes[i] = n.copy(hitState = HitState.MISS)
-                            registerJudgement(Judgement.MISS, n.lane, n.type, nowWall)
+                            registerJudgement(Judgement.MISS, n.lane, n.type, nowWall, starPhrase = n.starPhrase)
                         }
                     }
                 }
@@ -784,7 +788,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         (audioEngine.currentSongTimeMs() - (storage.totalOffsetMs * audioEngine.speed).toLong()).coerceAtLeast(0L)
 
     /** Multi-touch lane press handler (0=Gold/Left, 1=Red/Center/Both, 2=Tosca/Right). */
-    fun onLanePress(lane: Int) {
+    fun onLanePress(lane: Int, fromSlide: Boolean = false) {
         val lanes = _hud.value.lanes
         val idx = lane.coerceIn(0, lanes - 1)
         touchLaneHeldCount[idx]++
@@ -797,7 +801,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             lanes - 1 -> NoteType.RIGHT
             else -> NoteType.BOTH
         }
-        handlePlayerInput(inputType, songMs, nowWall, if (lanes == 4) idx else -1)
+        handlePlayerInput(
+            inputType, songMs, nowWall,
+            pressedLane = if (lanes == 4) idx else -1,
+            penaltyLane = if (fromSlide) -1 else idx,
+        )
     }
 
     /** Multi-touch lane release handler. */
@@ -835,7 +843,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sfx.playOverdrive()
     }
 
-    private fun handlePlayerInput(input: NoteType, songMs: Long, nowWall: Long, pressedLane: Int = -1) {
+    private fun handlePlayerInput(input: NoteType, songMs: Long, nowWall: Long, pressedLane: Int = -1, penaltyLane: Int = -1) {
         when (input) {
             NoteType.LEFT -> hitFlashLeft = 1f
             NoteType.RIGHT -> hitFlashRight = 1f
@@ -859,7 +867,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         var bestIdx = -1
-        var bestAbsDelta = Long.MAX_VALUE
+        var bestTimeMs = Long.MAX_VALUE
         for (i in mutableNotes.indices) {
             val n = mutableNotes[i]
             if (n.hitState != HitState.PENDING) continue
@@ -876,15 +884,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (!matches) continue
             val absDt = abs(songMs - n.timeMs)
-            if (absDt <= goodWindowMs() && absDt < bestAbsDelta) {
-                bestAbsDelta = absDt
+            // Not tertua yang masih bisa dikenai, supaya urutan tidak loncat
+            if (absDt <= goodWindowMs() && n.timeMs < bestTimeMs) {
+                bestTimeMs = n.timeMs
                 bestIdx = i
             }
         }
 
-        if (bestIdx < 0) return
+        if (bestIdx < 0) {
+            if (penaltyLane >= 0) penalizeEmptyPress(penaltyLane, songMs, nowWall)
+            return
+        }
 
         val note = mutableNotes[bestIdx]
+        val bestAbsDelta = abs(songMs - note.timeMs)
         val scale = if (isBlinkTrackingActive) TimingWindows.BLINK_SCALE else 1f
         val judgement = when {
             bestAbsDelta <= TimingWindows.PERFECT * scale -> Judgement.PERFECT
@@ -914,14 +927,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             mutableNotes[bestIdx] = note.copy(
                 hitState = if (judgement == Judgement.PERFECT) HitState.PERFECT else HitState.GOOD,
             )
-            registerJudgement(judgement, note.lane, note.type, nowWall, timing)
+            registerJudgement(judgement, note.lane, note.type, nowWall, timing, note.starPhrase)
         }
     }
 
-    private fun goodWindowMs(): Long =
-        (TimingWindows.GOOD * if (isBlinkTrackingActive) TimingWindows.BLINK_SCALE else 1f).toLong()
+    private fun goodWindowMs(): Long = TimingWindows.good(
+        currentAnalyzed?.chart?.difficulty ?: Difficulty.NORMAL,
+        isBlinkTrackingActive,
+    )
 
-    private fun registerJudgement(judgement: Judgement, lane: Int, type: NoteType, nowWall: Long, timing: String = "") {
+    /** Pencetan yang tidak mengenai not apa pun: combo putus dan rock meter turun. */
+    private fun penalizeEmptyPress(lane: Int, songMs: Long, nowWall: Long) {
+        // Kedipan alami tidak boleh dihukum, tutorial juga tidak
+        if (isBlinkTrackingActive || currentAnalyzed?.chart?.isTutorial == true) return
+        // Intro, jeda panjang, dan akhir lagu bebas; menekan ulang not tahan juga bebas
+        val busy = mutableNotes.any {
+            it.hitState == HitState.PENDING && it.type != NoteType.DARK && it.timeMs - songMs in 0L..1500L
+        }
+        val holdingThisLane = mutableNotes.any { it.hitState == HitState.HOLDING && it.lane == lane }
+        // 3 lajur: awal geseran ke atas untuk kunang-kunang jangan dihukum
+        val swipeTarget = _hud.value.lanes != 4 && mutableNotes.any {
+            it.hitState == HitState.PENDING && it.type == NoteType.FIREFLY && abs(songMs - it.timeMs) <= 300L
+        }
+        if (!busy || holdingThisLane || swipeTarget) return
+
+        // Salah pencet di tengah rangkaian bintang juga menghanguskannya
+        mutableNotes.filter { it.hitState == HitState.PENDING }.minByOrNull { it.timeMs }
+            ?.takeIf { it.timeMs - songMs <= 300L }
+            ?.let { settleStarPhrase(mutableNotes, it.starPhrase, hit = false) }
+        combo = 0
+        rockMeter = RockMeter.next(rockMeter, Judgement.MISS, emptyPress = true)
+        if (rockMeter <= 0f && _failMode.value) songFailed = true
+        sfx.playMiss()
+        judgementSeq++
+        _hud.value = _hud.value.copy(
+            combo = 0,
+            latestJudgement = FloatingJudgement(judgementSeq, "MELESET!", lane, nowWall, 3, ""),
+        )
+    }
+
+    private fun registerJudgement(judgement: Judgement, lane: Int, type: NoteType, nowWall: Long, timing: String = "", starPhrase: Int = 0) {
+        if (settleStarPhrase(mutableNotes, starPhrase, judgement != Judgement.MISS)) {
+            overdriveMeter = (overdriveMeter + STAR_PHRASE_GAIN).coerceAtMost(1f)
+        }
+        // Tutorial tetap mengisi dari tiap kena, supaya fiturnya sempat dicoba
+        val tutorial = currentAnalyzed?.chart?.isTutorial == true
         val overdriveMult = if (nowWall < overdriveEndMs) 2f else 1f
         val diffMult = currentAnalyzed?.chart?.difficulty?.scoreMultiplier ?: 1f
 
@@ -931,7 +981,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 combo++
                 maxCombo = maxOf(maxCombo, combo)
                 score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
-                overdriveMeter = (overdriveMeter + 0.085f).coerceAtMost(1f)
+                if (tutorial) overdriveMeter = (overdriveMeter + 0.085f).coerceAtMost(1f)
                 screenShake = if (_reduceFlashes.value) 0f else {
                     if (type == NoteType.BOTH || type == NoteType.FIREFLY) 0.6f else 0.4f
                 }
@@ -942,7 +992,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 combo++
                 maxCombo = maxOf(maxCombo, combo)
                 score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
-                overdriveMeter = (overdriveMeter + 0.065f).coerceAtMost(1f)
+                if (tutorial) overdriveMeter = (overdriveMeter + 0.065f).coerceAtMost(1f)
             }
             Judgement.GOOD -> {
                 goodCount++
@@ -950,7 +1000,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 combo++
                 maxCombo = maxOf(maxCombo, combo)
                 score += (judgement.points * diffMult * overdriveMult * comboMultiplier(combo)).roundToInt()
-                overdriveMeter = (overdriveMeter + 0.045f).coerceAtMost(1f)
+                if (tutorial) overdriveMeter = (overdriveMeter + 0.045f).coerceAtMost(1f)
             }
             Judgement.MISS -> {
                 missCount++

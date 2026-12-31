@@ -303,7 +303,12 @@ fun GameplayScreen(
     ) {
         // 1. Panggung konser (lebar penuh, menempel di atas)
         Box(Modifier.fillMaxSize().offset { IntOffset(shakeX, shakeY) }) {
-            com.example.ui.components.LiveBandStage(
+            if (hud.lanes == 4) androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.skin_bg),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            ) else com.example.ui.components.LiveBandStage(
                 songTimeMs = hud.songTimeMs,
                 bpm = hud.bpm,
                 beatOffsetMs = hud.beatOffsetMs,
@@ -543,96 +548,7 @@ fun GameplayScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             // Left: Score & Combo / Thunder Mode status
-            Column(modifier = Modifier.width(180.dp)) {
-                Text(
-                    text = formatScoreId(hud.score),
-                    maxLines = 1,
-                    fontFamily = UnboundedFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 26.sp,
-                    color = WarmWhite,
-                    lineHeight = 28.sp,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "${hud.accuracy}%",
-                        fontFamily = UnboundedFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        color = LampYellow,
-                    )
-                    if (hud.combo > 1 && hud.lanes != 4) {
-                        Text(
-                            text = "${hud.combo}x",
-                            fontFamily = UnboundedFontFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp,
-                            color = if (hud.combo >= 20) FireOrange else Tosca,
-                        )
-                    }
-                    if (hud.overdriveActive) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = "Thunder Mode aktif",
-                            tint = FireYellow,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-                // Rock Meter: merah = bahaya
-                Box(
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .width(96.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(DeepAbyss.copy(alpha = 0.78f))
-                        .border(0.8.dp, ChromeDark, RoundedCornerShape(3.dp)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(hud.rockMeter.coerceIn(0f, 1f))
-                            .height(5.dp)
-                            .background(
-                                when {
-                                    hud.rockMeter < 0.25f -> BloodRed
-                                    hud.rockMeter < 0.55f -> LampYellow
-                                    else -> Tosca
-                                },
-                            ),
-                    )
-                }
-                // Compact overdrive charge bar
-                Box(
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .width(96.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(DeepAbyss.copy(alpha = 0.78f))
-                        .border(0.8.dp, ChromeDark, RoundedCornerShape(3.dp)),
-                ) {
-                    val barFrac = if (hud.overdriveActive) {
-                        (hud.overdriveRemainingSec / 8f).coerceIn(0f, 1f)
-                    } else {
-                        hud.overdriveMeter.coerceIn(0f, 1f)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(barFrac)
-                            .height(5.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    if (hud.overdriveActive) listOf(FireYellow, FireOrange, BloodRed)
-                                    else listOf(Tosca, LampYellow),
-                                ),
-                            ),
-                    )
-                }
-            }
+            com.example.ui.components.ArenaScoreHud(hud, formatScoreId(hud.score))
 
             // Center: Animated Dual-Eye Blink Guide HUD (<= 44dp tall, hidden in pure Sentuh mode)
             if (blinkActive) {

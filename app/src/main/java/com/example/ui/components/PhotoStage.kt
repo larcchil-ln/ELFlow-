@@ -25,7 +25,7 @@ import kotlin.math.sin
 /** Latar panggung animatif untuk layar menu, analisis, kalibrasi, dan hasil. */
 @Composable
 fun PhotoStage(calm: Boolean, modifier: Modifier = Modifier) {
-    val bg = ImageBitmap.imageResource(R.drawable.countdown_stage)
+    val bg = ImageBitmap.imageResource(R.drawable.home_bg)
     val smoke = ImageBitmap.imageResource(R.drawable.home_smoke)
     val time = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
@@ -40,6 +40,7 @@ fun PhotoStage(calm: Boolean, modifier: Modifier = Modifier) {
         val dw = (bg.width * s).toInt()
         val dh = (bg.height * s).toInt()
         drawImage(bg, dstOffset = IntOffset((w - dw).toInt() / 2, (h - dh).toInt() / 2), dstSize = IntSize(dw, dh))
+        drawRect(Color(0x800B0B12))
 
         val beam = androidx.compose.ui.graphics.Path()
         listOf(0.2f, 0.4f, 0.62f, 0.84f).forEachIndexed { i, x ->

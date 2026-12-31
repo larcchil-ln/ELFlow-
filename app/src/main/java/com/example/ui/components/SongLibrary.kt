@@ -121,15 +121,12 @@ fun SongLibrary(
 
 @Composable
 private fun SongRow(badge: String, accent: Color, title: String, subtitle: String, trailing: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(NightIndigo, DeepAbyss)))
-            .border(1.2.dp, accent.copy(alpha = 0.7f), shape)
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .skinFrame(com.example.R.drawable.card_song, 0.12f)
+            .padding(horizontal = 22.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

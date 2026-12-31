@@ -43,7 +43,7 @@ private val Blue = Color(0xFF3D8BFF)
 @Composable
 fun CountdownStage(countValue: Int, songTitle: String, reduceFlashes: Boolean) {
     val context = LocalContext.current
-    val bg = ImageBitmap.imageResource(R.drawable.countdown_stage)
+    val bg = ImageBitmap.imageResource(R.drawable.loading_bg)
     val smoke = ImageBitmap.imageResource(R.drawable.home_smoke)
     val numberFont = remember { ResourcesCompat.getFont(context, R.font.metal_mania) }
     val titleFont = remember { ResourcesCompat.getFont(context, R.font.unbounded) }
@@ -124,7 +124,7 @@ fun CountdownStage(countValue: Int, songTitle: String, reduceFlashes: Boolean) {
         // Cincin neon berputar di belakang angka
         val c = Offset(w / 2f, h * 0.45f)
         val r = w * 0.31f * (1f + 0.18f * hit)
-        drawCircle(Color(0xFF0B0428).copy(alpha = 0.55f), r, c)
+        drawCircle(Color(0xFF0B0B12).copy(alpha = 0.55f), r, c)
         listOf(Triple(1f, 120f, 5.dp), Triple(1.1f, -80f, 2.dp), Triple(0.86f, 200f, 1.5.dp)).forEach { (k, speed, width) ->
             val rr = r * k
             val box = Offset(c.x - rr, c.y - rr)
@@ -201,7 +201,7 @@ fun CountdownStage(countValue: Int, songTitle: String, reduceFlashes: Boolean) {
             paint.style = Paint.Style.FILL
             paint.color = android.graphics.Color.WHITE
             paint.shader = LinearGradient(0f, y - paint.textSize * 0.7f, 0f, y,
-                intArrayOf(-1, 0xFFE9D9FF.toInt(), 0xFF47C8FF.toInt()), null, Shader.TileMode.CLAMP)
+                intArrayOf(-1, 0xFFE9D9FF.toInt(), 0xFFE9E6F2.toInt()), null, Shader.TileMode.CLAMP)
             n.drawText(label, c.x, y, paint)
             n.restore()
         }

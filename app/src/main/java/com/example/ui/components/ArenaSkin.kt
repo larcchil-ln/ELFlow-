@@ -51,13 +51,11 @@ internal fun DrawScope.sprite(image: ImageBitmap, center: Offset, width: Float, 
 /** Skor, pengali, akurasi, rock meter (merah-hijau), dan star power (ungu). */
 @Composable
 fun ArenaScoreHud(hud: GameplayHudState, scoreText: String) {
-    val shape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp)
-    val purple = Color(0xFFB45CFF)
+    val purple = Color(0xFFA855F7)
     Column(
         Modifier.width(176.dp)
-            .background(Color(0xE60E0816), shape)
-            .border(BorderStroke(1.5.dp, purple), shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .skinFrame(R.drawable.hud_score, 0.2f, 0.3f)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(scoreText, color = Color.White, fontFamily = MetalManiaFontFamily, fontSize = 30.sp, maxLines = 1)
@@ -66,7 +64,7 @@ fun ArenaScoreHud(hud: GameplayHudState, scoreText: String) {
                 val mult = comboMultiplier(hud.combo) * if (hud.overdriveActive) 2 else 1
                 Text("x$mult", color = Color.White, fontFamily = MetalManiaFontFamily, fontSize = 20.sp)
             }
-            Text("${hud.accuracy}%", color = Color(0xFFFFD21F), fontFamily = MetalManiaFontFamily, fontSize = 18.sp)
+            Text("${hud.accuracy}%", color = Color(0xFFD6C2FF), fontFamily = MetalManiaFontFamily, fontSize = 18.sp)
         }
         val rock = hud.rockMeter.coerceIn(0f, 1f)
         val rockColor = if (rock < 0.25f) Color(0xFFFF3B30) else if (rock < 0.55f) Color(0xFFFFC83D) else Color(0xFF35E05A)

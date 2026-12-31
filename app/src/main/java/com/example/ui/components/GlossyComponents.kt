@@ -103,14 +103,6 @@ fun GlossyButton(
         label = "btn_offset",
     )
 
-    val colors = when (variant) {
-        GlossyVariant.GOLD -> ButtonColors(LampYellow, LampAmberDeep, LampShadowBrown, DeepAbyss, LampYellowLight)
-        GlossyVariant.TOSCA -> ButtonColors(ToscaLight, Tosca, ToscaDeep, DeepAbyss, ChromeLight)
-        GlossyVariant.CORAL -> ButtonColors(Coral, BloodRed, CoralDeep, WarmWhite, ChromeLight)
-        GlossyVariant.NIGHT -> ButtonColors(ElevatedNavy, NightIndigo, DeepAbyss, WarmWhite, ChromeMid)
-    }
-
-    val shape = RoundedCornerShape(26.dp)
     val alpha = if (enabled) 1f else 0.45f
 
     Box(
@@ -127,49 +119,15 @@ fun GlossyButton(
                 },
             ),
     ) {
-        // 3D base lip shadow
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = minHeight)
-                .offset(y = 5.dp)
-                .clip(shape)
-                .background(colors.shadow.copy(alpha = alpha)),
-        )
-        // Main chrome-bordered button face
+        val face = if (variant == GlossyVariant.GOLD || variant == GlossyVariant.TOSCA) com.example.R.drawable.btn_play
+            else com.example.R.drawable.btn_menu
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
                 .offset(y = pressOffset)
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        0f to colors.top.copy(alpha = alpha),
-                        1f to colors.bot.copy(alpha = alpha),
-                    ),
-                )
-                .border(
-                    width = 1.6.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(colors.border.copy(alpha = 0.85f * alpha), ChromeDark.copy(alpha = alpha)),
-                    ),
-                    shape = shape,
-                )
-                .drawBehind {
-                    val sheenX = size.width * 0.08f
-                    val sheenW = size.width * 0.84f
-                    val sheenY = size.height * 0.10f
-                    val sheenH = size.height * 0.17f
-                    val sheenAlpha = if (variant == GlossyVariant.NIGHT) 0.14f else 0.36f
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = sheenAlpha * alpha),
-                        topLeft = Offset(sheenX, sheenY),
-                        size = Size(sheenW, sheenH),
-                        cornerRadius = CornerRadius(sheenH / 2f, sheenH / 2f),
-                    )
-                }
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .skinFrame(face, 0.22f, alpha = alpha)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(
@@ -177,27 +135,19 @@ fun GlossyButton(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 if (icon != null) {
-                    ELFlowIcon(type = icon, size = 20.dp, tint = colors.content.copy(alpha = alpha))
+                    ELFlowIcon(type = icon, size = 20.dp, tint = WarmWhite.copy(alpha = alpha))
                     Spacer(Modifier.width(10.dp))
                 }
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
-                    color = colors.content.copy(alpha = alpha),
+                    color = WarmWhite.copy(alpha = alpha),
                     maxLines = 1,
                 )
             }
         }
     }
 }
-
-private data class ButtonColors(
-    val top: Color,
-    val bot: Color,
-    val shadow: Color,
-    val content: Color,
-    val border: Color,
-)
 
 /**
  * Circular chrome-rimmed icon button (>= 48dp touch target).
@@ -213,26 +163,19 @@ fun GlossyIconButton(
     testTag: String = "",
 ) {
     val playClickSfx = LocalButtonClickSfx.current
-    Surface(
-        onClick = {
-            playClickSfx()
-            onClick()
-        },
+    Box(
         modifier = modifier
             .size(48.dp)
-            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier),
-        shape = CircleShape,
-        color = containerColor,
-        border = BorderStroke(1.5.dp, ChromeMid.copy(alpha = 0.8f)),
-        shadowElevation = 6.dp,
+            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
+            .clip(CircleShape)
+            .clickable {
+                playClickSfx()
+                onClick()
+            }
+            .skinFrame(com.example.R.drawable.btn_round, 0f),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            ELFlowIcon(
-                type = icon,
-                size = 22.dp,
-                tint = tint,
-            )
-        }
+        ELFlowIcon(type = icon, size = 22.dp, tint = tint)
     }
 }
 
@@ -246,24 +189,10 @@ fun PosterPanel(
     backgroundColor: Color = SurfacePoster.copy(alpha = 0.92f),
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(20.dp)
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    0f to backgroundColor.copy(alpha = 0.95f),
-                    1f to DeepAbyss.copy(alpha = 0.94f),
-                ),
-            )
-            .border(
-                width = 1.5.dp,
-                brush = Brush.verticalGradient(
-                    listOf(borderColor.copy(alpha = 0.95f), ChromeDark.copy(alpha = 0.65f)),
-                ),
-                shape = shape,
-            )
-            .padding(16.dp),
+            .skinFrame(com.example.R.drawable.panel_dialog, 0.24f, 0.16f)
+            .padding(horizontal = 26.dp, vertical = 30.dp),
     ) {
         content()
     }

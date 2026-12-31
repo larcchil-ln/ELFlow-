@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -430,11 +429,9 @@ fun AnalyzingScreen(
                         color = WarmWhite,
                         textAlign = TextAlign.Center,
                     )
-                    LinearProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
-                        color = Coral,
-                        trackColor = NightIndigo,
+                    com.example.ui.components.SkinProgressBar(
+                        progress = progress,
+                        modifier = Modifier.fillMaxWidth().height(34.dp),
                     )
                     Text(
                         text = "Panggung badai disusun mengikuti onset dan ketukan asli lagumu.",

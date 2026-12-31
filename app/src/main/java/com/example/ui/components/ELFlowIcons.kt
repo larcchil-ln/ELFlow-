@@ -46,6 +46,25 @@ fun ELFlowIcon(
     size: Dp = 24.dp,
     tint: Color = Cream,
 ) {
+    val art = when (type) {
+        ELFlowIconType.PAUSE -> R.drawable.ui_pause
+        ELFlowIconType.RESTART -> R.drawable.ui_retry
+        ELFlowIconType.HOME -> R.drawable.ui_home
+        ELFlowIconType.SONG -> R.drawable.ui_song
+        ELFlowIconType.SETTINGS -> R.drawable.ui_settings
+        ELFlowIconType.BACK -> R.drawable.ui_back
+        else -> null
+    }
+    if (art != null) {
+        androidx.compose.foundation.Image(
+            painter = painterResource(art),
+            contentDescription = null,
+            modifier = modifier.size(size),
+            alpha = tint.alpha,
+        )
+        return
+    }
+
     val drawableRes = when (type) {
         ELFlowIconType.PLAY -> R.drawable.ic_elflow_main
         ELFlowIconType.PAUSE -> R.drawable.ic_elflow_jeda

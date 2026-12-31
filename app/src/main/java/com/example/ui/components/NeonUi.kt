@@ -26,18 +26,14 @@ import com.example.ui.theme.*
 
 @Composable
 fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, big: Boolean = false) {
-    val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 8.dp, bottomEnd = 22.dp, bottomStart = 8.dp)
     Column(
         modifier
-            .shadow(10.dp, shape, ambientColor = Tosca, spotColor = Tosca)
-            .clip(shape)
-            .background(Brush.verticalGradient(if (primary) listOf(LampYellow, FireOrange) else listOf(ElevatedNavy, ToscaDeep)))
-            .border(1.5.dp, if (primary) LampYellowLight else PanelOutline, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = if (big) 18.dp else 9.dp),
+            .skinFrame(if (primary) R.drawable.btn_play else R.drawable.btn_menu, 0.22f)
+            .padding(horizontal = 24.dp, vertical = if (big) 18.dp else 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val color = if (primary) DeepAbyss else WarmWhite
+        val color = WarmWhite
         val titleStyle = if (primary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             if (big) androidx.compose.foundation.Canvas(Modifier.padding(end = 8.dp).size(24.dp, 28.dp)) {
@@ -65,10 +61,9 @@ fun NeonMenuButton(text: String, subtitle: String, onClick: () -> Unit, modifier
 
 @Composable
 private fun NeonCard(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(SurfacePoster).border(1.5.dp, PanelOutline, shape)
-            .padding(16.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().skinFrame(R.drawable.panel_dialog, 0.24f, 0.16f)
+            .padding(horizontal = 26.dp, vertical = 30.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,

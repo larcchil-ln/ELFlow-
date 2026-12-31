@@ -1,9 +1,6 @@
 package com.example.ui.components
 
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Shader
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,16 +27,16 @@ import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 
-private val Night = Color(0xFF0B0428)
-private val Pink = Color(0xFFFF3DF2)
-private val Blue = Color(0xFF47C8FF)
+private val Night = Color(0xFF0B0B12)
+private val Pink = Color(0xFFA855F7)
+private val Blue = Color(0xFFE9E6F2)
 
 /** Splash panggung: poster, lampu, percikan, slogan, tombol TAP TO START, equalizer. */
 @Composable
 fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
     val context = LocalContext.current
-    val poster = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.splash_poster)
-    val crowd = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.home_crowd_extra)
+    val poster = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.splash_bg)
+    val startFace = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.btn_play)
     val slogan = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = ResourcesCompat.getFont(context, R.font.metal_mania)
@@ -69,12 +66,7 @@ fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
         val intro = (t / 1.4f).coerceIn(0f, 1f)
         val zoom = 1f + 0.12f * (1f - intro) * (1f - intro) + 0.008f * kick
         withTransform({ scale(zoom, zoom, Offset(w / 2f, h * 0.35f)) }) {
-            drawImage(poster, dstOffset = IntOffset.Zero, dstSize = IntSize(w.toInt(), (1536 * s).toInt()))
-            drawImage(
-                crowd,
-                dstOffset = IntOffset(0, ((1340f - kick * 8f) * s).toInt()),
-                dstSize = IntSize(w.toInt(), (crowd.height * s).toInt()),
-            )
+            drawCover(poster)
         }
 
         // Sorot lampu menyapu
@@ -108,7 +100,7 @@ fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
         }
 
         val buttonY = min(1262f * s, h - 150.dp.toPx())
-        drawStartButton(button, t, kick, buttonY)
+        drawStartButton(startFace, button, t, kick, buttonY)
 
         // Slogan meluncur dari kiri
         val a = ((t - 1.0f) / 0.5f).coerceIn(0f, 1f)
@@ -122,8 +114,8 @@ fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
                 val y = buttonY + 74.dp.toPx()
                 slogan.style = Paint.Style.STROKE
                 slogan.strokeWidth = slogan.textSize * 0.22f
-                slogan.color = 0xFF0B0428.toInt()
-                slogan.setShadowLayer(slogan.textSize * 0.5f, 0f, 0f, 0xFFFF2BD6.toInt())
+                slogan.color = 0xFF0B0B12.toInt()
+                slogan.setShadowLayer(slogan.textSize * 0.5f, 0f, 0f, 0xFF8B5CF6.toInt())
                 c.drawText(text, x, y, slogan)
                 slogan.clearShadowLayer()
                 slogan.style = Paint.Style.FILL
@@ -150,36 +142,21 @@ fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
     }
 }
 
-private fun DrawScope.drawStartButton(paint: Paint, t: Float, kick: Float, cy: Float) {
+private fun DrawScope.drawStartButton(face: androidx.compose.ui.graphics.ImageBitmap, paint: Paint, t: Float, kick: Float, cy: Float) {
     val a = ((t - 0.8f) / 0.4f).coerceIn(0f, 1f)
     if (a <= 0f) return
     val cx = size.width / 2f
     val scale = (0.6f + 0.4f * a) * (1f + 0.035f * kick)
     val hw = size.width * 0.31f * scale
     val hh = 28.dp.toPx() * scale
-    val cut = hh * 0.9f
-    val path = Path().apply {
-        moveTo(cx - hw, cy)
-        lineTo(cx - hw + cut, cy - hh)
-        lineTo(cx + hw - cut, cy - hh)
-        lineTo(cx + hw, cy)
-        lineTo(cx + hw - cut, cy + hh)
-        lineTo(cx - hw + cut, cy + hh)
-        close()
-    }
     val alpha = (a * 255).toInt()
+    withTransform({ translate(cx - hw, cy - hh) }) {
+        drawImage(face, dstSize = IntSize((hw * 2).toInt(), (hh * 2).toInt()), alpha = a)
+    }
     drawIntoCanvas { canvas ->
         val c = canvas.nativeCanvas
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = 0xE6160A45.toInt()
-        c.drawPath(path, p)
-
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 3.dp.toPx()
-        p.alpha = alpha
-        p.shader = LinearGradient(cx - hw, 0f, cx + hw, 0f, 0xFF47C8FF.toInt(), 0xFFFF3DF2.toInt(), Shader.TileMode.CLAMP)
-        p.setShadowLayer((8f + 10f * kick).dp.toPx(), 0f, 0f, 0xFF9B5CFF.toInt())
-        c.drawPath(path, p)
 
         paint.color = android.graphics.Color.WHITE
         paint.alpha = alpha
@@ -196,7 +173,7 @@ private fun DrawScope.drawStartButton(paint: Paint, t: Float, kick: Float, cy: F
         for (dir in listOf(-1f, 1f)) {
             for (i in 0..1) {
                 val x = cx + dir * (hw + 26.dp.toPx() + i * 11.dp.toPx() - move)
-                p.color = if (dir < 0) 0xFF47C8FF.toInt() else 0xFFFF3DF2.toInt()
+                p.color = if (dir < 0) 0xFFE9E6F2.toInt() else 0xFFA855F7.toInt()
                 p.alpha = alpha
                 c.drawLine(x, cy - ch, x - dir * ch * 0.8f, cy, p)
                 c.drawLine(x - dir * ch * 0.8f, cy, x, cy + ch, p)

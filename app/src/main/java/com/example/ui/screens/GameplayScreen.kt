@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.draw.drawBehind
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -343,6 +344,29 @@ fun GameplayScreen(
             color = LaneBlue,
             trackColor = Color.White.copy(alpha = 0.18f),
         )
+        // Judul lagu: plakat di antara kotak skor dan tombol jeda
+        if (hud.lanes == 4 && songTitle.isNotBlank()) Text(
+            text = songTitle,
+            fontFamily = MetalManiaFontFamily,
+            fontSize = 14.sp,
+            lineHeight = 17.sp,
+            color = WarmWhite,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(start = (widthDp * 0.47f).dp, top = 18.dp)
+                .width((widthDp * 0.32f).dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xD9160C24))
+                .then(Modifier.drawBehind {
+                    drawRoundRect(Color(0xFF8B5CF6), cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                })
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+
         if (hud.lanes != 4) Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -393,7 +417,7 @@ fun GameplayScreen(
                                         pointerStartY[pid] = change.position.y
                                         // Lower ~65% acts as immediate lane disc hit/hold zone
                                         // 4 senar: hanya daerah tombol di bawah yang merespons
-                                        if (change.position.y >= height * (if (hud.lanes == 4) 0.7f else 0.34f)) {
+                                        if (change.position.y >= height * (if (hud.lanes == 4) 0.62f else 0.34f)) {
                                             pointerLanes[pid] = lane
                                             onLanePress(lane, false)
                                             buzz(HapticFeedbackType.TextHandleMove)

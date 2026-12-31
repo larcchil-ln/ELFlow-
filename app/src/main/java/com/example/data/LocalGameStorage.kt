@@ -74,6 +74,11 @@ class LocalGameStorage(context: Context) {
         get() = prefs.getBoolean("fail_mode", false)
         set(value) = prefs.edit().putBoolean("fail_mode", value).apply()
 
+    /** Bunyi saat tombol ditekan, bawaan mati. */
+    var tapSound: Boolean
+        get() = prefs.getBoolean("tap_sound", false)
+        set(value) = prefs.edit().putBoolean("tap_sound", value).apply()
+
     var sfxVolume: Float
         get() = prefs.getFloat("sfx_volume", 1f)
         set(value) = prefs.edit().putFloat("sfx_volume", value.coerceIn(0f, 1f)).apply()

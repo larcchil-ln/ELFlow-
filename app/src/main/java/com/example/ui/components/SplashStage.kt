@@ -36,6 +36,7 @@ private val Blue = Color(0xFFE9E6F2)
 fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
     val context = LocalContext.current
     val poster = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.splash_bg)
+    val guitar = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.splash_guitar)
     val startFace = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.btn_play)
     val slogan = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -96,6 +97,8 @@ fun SplashStage(timeSec: () -> Float, reduceFlashes: Boolean) {
 
         val buttonY = min(1262f * s, h - 150.dp.toPx())
         drawStartButton(startFace, button, t, kick, buttonY)
+
+        drawShinyGuitar(guitar, t, 150.dp.toPx(), buttonY - 46.dp.toPx(), reduceFlashes)
 
         // Slogan meluncur dari kiri
         val a = ((t - 1.0f) / 0.5f).coerceIn(0f, 1f)
@@ -173,6 +176,46 @@ private fun DrawScope.drawStartButton(face: androidx.compose.ui.graphics.ImageBi
                 c.drawLine(x, cy - ch, x - dir * ch * 0.8f, cy, p)
                 c.drawLine(x - dir * ch * 0.8f, cy, x, cy + ch, p)
             }
+        }
+    }
+}
+
+/** Gitar splash: melayang, beraura, disapu kilau, dan berkelip. */
+private fun DrawScope.drawShinyGuitar(img: androidx.compose.ui.graphics.ImageBitmap, t: Float, top: Float, bottom: Float, calm: Boolean) {
+    val a = ((t - 0.4f) / 0.6f).coerceIn(0f, 1f)
+    val gh = min(bottom - top, size.width * 0.9f * img.height / img.width)
+    if (a <= 0f || gh <= 0f) return
+    val gw = gh * img.width / img.height
+    val left = (size.width - gw) / 2f
+    val y = (top + bottom - gh) / 2f + sin(t * 1.6f) * 5.dp.toPx()
+    val pulse = 0.5f + 0.5f * sin(t * 2.4f)
+    val mid = Offset(size.width / 2f, y + gh * 0.68f)
+    val r = gw * 0.85f
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFE11D48).copy(alpha = (0.35f + 0.25f * pulse) * a), Color(0x338B5CF6), Color.Transparent), mid, r), r, mid, blendMode = BlendMode.Plus)
+    val dst = IntOffset(left.toInt(), y.toInt())
+    val dstSize = IntSize(gw.toInt(), gh.toInt())
+    drawIntoCanvas { c ->
+        c.saveLayer(androidx.compose.ui.geometry.Rect(left, y, left + gw, y + gh), androidx.compose.ui.graphics.Paint())
+        drawImage(img, dstOffset = dst, dstSize = dstSize, alpha = a)
+        val q = (t % 2.6f) / 1.1f
+        if (!calm && q < 1f) {
+            val x = left - gw + q * gw * 3f
+            drawRect(
+                Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent), Offset(x - gw * 0.22f, y), Offset(x + gw * 0.22f, y + gw * 0.3f)),
+                Offset(left, y), Size(gw, gh), blendMode = BlendMode.SrcAtop,
+            )
+        }
+        c.restore()
+    }
+    // Bintang kelip di ujung kepala, pickup, mata tengkorak, dan sayap bodi
+    listOf(0.5f to 0.03f, 0.78f to 0.55f, 0.3f to 0.68f, 0.52f to 0.84f, 0.12f to 0.9f, 0.88f to 0.82f).forEachIndexed { i, (px, py) ->
+        val k = sin(t * 2.2f + i * 1.9f).coerceAtLeast(0f)
+        val s = k * k * 11.dp.toPx() * a
+        if (s > 0.5f) {
+            val p = Offset(left + px * gw, y + py * gh)
+            drawLine(Color.White, Offset(p.x - s, p.y), Offset(p.x + s, p.y), 1.5f.dp.toPx(), blendMode = BlendMode.Plus)
+            drawLine(Color.White, Offset(p.x, p.y - s), Offset(p.x, p.y + s), 1.5f.dp.toPx(), blendMode = BlendMode.Plus)
+            drawCircle(Color.White.copy(alpha = k), s * 0.22f, p)
         }
     }
 }

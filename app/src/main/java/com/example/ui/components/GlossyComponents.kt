@@ -192,7 +192,7 @@ fun PosterPanel(
     Box(
         modifier = modifier
             .skinFrame(com.example.R.drawable.panel_dialog, 0.24f, 0.16f)
-            .padding(horizontal = 26.dp, vertical = 30.dp),
+            .padding(horizontal = 36.dp, vertical = 40.dp),
     ) {
         content()
     }
@@ -261,6 +261,17 @@ fun MetalStormSettingsDialog(
                 androidx.compose.material3.Slider(value = volume, onValueChange = onVolume)
                 Text("Efek Suara ${(sfxVolume * 100).toInt()}%", color = SoftBlueGrey)
                 androidx.compose.material3.Slider(value = sfxVolume, onValueChange = onSfxVolume)
+
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val storage = androidx.compose.runtime.remember { com.example.data.LocalGameStorage(context) }
+                val tapSound = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(storage.tapSound) }
+                SettingSwitchRow(
+                    title = "Bunyi saat ditekan",
+                    subtitle = "Efek suara kena dan meleset",
+                    checked = tapSound.value,
+                    onCheckedChange = { tapSound.value = it; storage.tapSound = it },
+                    testTag = "setting_tap_sound_switch",
+                )
 
                 SettingSwitchRow(
                     title = "Suara & Musik Menu",
@@ -334,7 +345,7 @@ fun MetalStormSettingsDialog(
 
                 Spacer(Modifier.height(2.dp))
                 GlossyButton(
-                    text = "Kalibrasi Mata & Latensi",
+                    text = "Kalibrasi",
                     icon = ELFlowIconType.CALIBRATE,
                     variant = GlossyVariant.TOSCA,
                     minHeight = 48.dp,

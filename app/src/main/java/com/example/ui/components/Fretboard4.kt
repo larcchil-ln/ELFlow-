@@ -94,7 +94,6 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
     val baseSkin = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.skin_base).asImageBitmap() }
     val boardSkin = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.skin_board).asImageBitmap() }
     val pads = rememberSkins(com.example.R.drawable.skin_pad_0, com.example.R.drawable.skin_pad_1, com.example.R.drawable.skin_pad_2, com.example.R.drawable.skin_pad_3)
-    val gems = rememberSkins(com.example.R.drawable.skin_note_0, com.example.R.drawable.skin_note_1, com.example.R.drawable.skin_note_2, com.example.R.drawable.skin_note_3)
     val skullGuitar = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.guitar_skull).asImageBitmap() }
     val ghostGuitar = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.guitar_ghost).asImageBitmap() }
     val metalFont = androidx.core.content.res.ResourcesCompat.getFont(
@@ -116,13 +115,14 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
         val w = size.width
         val h = size.height
         val cx = w / 2f
-        val hitHalf = w * 0.42f
+        val hitHalf = w * 0.48f
+        val zoom = 0.48f / 0.42f // papan diperlebar, tombol lebih lega
         // Ukuran mengikuti gambar fretboard: lebar garis neon bawah 786, atas 212
         val topHalf = hitHalf * 212f / 786f
         // Gambar papan selebar layar (lebar asli 1080 px)
-        val baseHeight = baseSkin.height * w / 1080f
+        val baseHeight = baseSkin.height * w * zoom / 1080f
         val topY = h * 0.31f
-        val hitY = minOf(h * 0.86f, h - baseHeight)
+        val hitY = minOf(h * 0.82f, h - baseHeight)
         fun half(p: Float) = topHalf + (hitHalf - topHalf) * p
         fun y(p: Float) = topY + (hitY - topY) * p
         fun x(lane: Float, p: Float) = cx - half(p) + half(p) * 2f * (lane / 4f)
@@ -140,8 +140,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
         // Papan: 40 baris hiasan di atas ujung, 1200 baris sampai garis tombol, lalu bagian bawah
         fun board(image: androidx.compose.ui.graphics.ImageBitmap, top: Float, height: Float) = drawImage(
             image,
-            dstOffset = androidx.compose.ui.unit.IntOffset(0, top.toInt()),
-            dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), height.toInt() + 1),
+            dstOffset = androidx.compose.ui.unit.IntOffset((-(w * zoom - w) / 2f).toInt(), top.toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize((w * zoom).toInt(), height.toInt() + 1),
         )
         val perRow = (hitY - topY) / 1200f
         board(boardSkin, topY - 40f * perRow, 1240f * perRow)
@@ -168,7 +168,7 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val lit = p.coerceIn(0f, 1f)
             val c = Offset(laneX(lane, 1f), hitY + 6.dp.toPx() * p)
             if (lit > 0.05f) halo(c, radius * 1.9f, LaneColors[lane], 0.8f * lit)
-            val padWidth = hitHalf * 0.58f * (1f - 0.06f * p)
+            val padWidth = hitHalf * 0.54f * (1f - 0.06f * p)
             sprite(pads[lane], c.copy(y = c.y - padWidth * 0.125f), padWidth, 0.85f + 0.15f * lit)
             if (lit > 0.05f) halo(c, radius * 0.9f, LaneColors[lane], lit)
         }
@@ -210,8 +210,10 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val r = radius * (0.45f + 0.55f * head.coerceAtMost(1f))
             val c = Offset(laneX(lane, head), y(head))
             val noteWidth = half(head.coerceAtMost(1f)) * 0.62f
-            sprite(gems[lane], c.copy(y = c.y - noteWidth * 0.086f), noteWidth)
-            if (n.starPhrase > 0) starMark(c.copy(y = c.y - r * 0.15f), r * 0.85f)
+            val star = n.starPhrase > 0
+            if (star) halo(c, noteWidth * 0.55f, Color(0xFF7FE9FF), 0.75f + 0.25f * sin(song / 90f))
+            gem3D(c, noteWidth * 0.25f, if (star) lerp(color, Color.White, 0.45f) else color)
+            if (star) starMark(c.copy(y = c.y - noteWidth * 0.12f), noteWidth * 0.22f)
         }
 
         // Ledakan api, percikan, dan cincin saat kena
@@ -267,6 +269,18 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
                     textPaint.setShadowLayer(8.dp.toPx(), 0f, 0f, android.graphics.Color.BLACK)
                     c.drawText(last.timing, cx, h * 0.32f + 60.dp.toPx(), textPaint)
                 }
+            }
+            val starInfo = when {
+                hud.overdriveActive -> "STAR POWER  SKOR x2"
+                hud.overdriveMeter >= 1f -> "BINTANG PENUH! TEKAN TOMBOL PETIR"
+                visible.any { it.starPhrase > 0 } -> "KENAI SEMUA NOT BINTANG  ${(hud.overdriveMeter * 3).toInt()}/3"
+                else -> null
+            }
+            if (starInfo != null) {
+                textPaint.textSize = 15.dp.toPx()
+                textPaint.color = 0xFF7FE9FF.toInt()
+                textPaint.setShadowLayer(10.dp.toPx(), 0f, 0f, android.graphics.Color.BLACK)
+                c.drawText(starInfo, cx, h * 0.32f - 30.dp.toPx(), textPaint)
             }
             textPaint.clearShadowLayer()
         }
@@ -346,4 +360,17 @@ private fun DrawScope.sparks(base: Offset, radius: Float, color: Color, age: Flo
         val start = Offset(end.x - cos(angle) * radius * 0.35f * (1f - age), end.y - sin(angle) * radius * 0.35f * (1f - age))
         drawLine(lerp(color, Color.White, 0.5f).copy(alpha = 1f - age), start, end, 2.5f.dp.toPx(), StrokeCap.Round, blendMode = BlendMode.Plus)
     }
+}
+
+/** Not 3D tanpa cincin: bayangan, badan tebal, kubah mengilap. */
+private fun DrawScope.gem3D(c: Offset, r: Float, color: Color) {
+    fun part(dy: Float, rx: Float, ry: Float, brush: Brush) =
+        drawOval(brush, Offset(c.x - rx, c.y + dy - ry), Size(rx * 2f, ry * 2f))
+    part(r * 0.34f, r * 1.12f, r * 0.55f, androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = 0.5f)))
+    part(r * 0.2f, r, r * 0.56f, androidx.compose.ui.graphics.SolidColor(lerp(color, Color.Black, 0.6f)))
+    part(r * 0.1f, r, r * 0.56f, androidx.compose.ui.graphics.SolidColor(lerp(color, Color.Black, 0.35f)))
+    part(-r * 0.04f, r, r * 0.58f, Brush.radialGradient(
+        listOf(lerp(color, Color.White, 0.75f), color, lerp(color, Color.Black, 0.45f)),
+        Offset(c.x - r * 0.25f, c.y - r * 0.25f), r * 1.25f))
+    part(-r * 0.27f, r * 0.42f, r * 0.14f, androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.85f)))
 }

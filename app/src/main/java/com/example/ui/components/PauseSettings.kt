@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,25 +41,27 @@ fun PauseSettings(
         Slider(value = volume, onValueChange = onVolume)
         Text("Volume efek suara ${(sfxVolume * 100).toInt()}%", color = WarmWhite)
         Slider(value = sfxVolume, onValueChange = onSfxVolume)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Tempo latihan", color = WarmWhite, modifier = Modifier.weight(1f))
+        Text("Tempo latihan", color = WarmWhite)
+        Row(Modifier.fillMaxWidth()) {
             listOf(0.7f, 0.85f, 1f).forEach { s ->
-                TextButton(onClick = { onSpeed(s) }) {
-                    Text("${(s * 100).toInt()}%", color = if (speed == s) LampYellow else SoftBlueGrey)
+                TextButton(onClick = { onSpeed(s) }, modifier = Modifier.weight(1f)) {
+                    Text("${(s * 100).toInt()}%", color = if (speed == s) LampYellow else SoftBlueGrey, maxLines = 1)
                 }
             }
         }
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Sinkron ketukan", color = WarmWhite)
-                Text("Naikkan jika ketukanmu selalu telat", color = SoftBlueGrey, style = MaterialTheme.typography.labelSmall)
-            }
+        Text("Sinkron ketukan", color = WarmWhite)
+        Text("Naikkan jika ketukanmu selalu telat", color = SoftBlueGrey, style = MaterialTheme.typography.labelSmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { onOffset(offsetMs - 10) }) { Text("−", color = LampYellow) }
-            Text("$offsetMs ms", color = WarmWhite)
+            Text("$offsetMs ms", color = WarmWhite, maxLines = 1)
             TextButton(onClick = { onOffset(offsetMs + 10) }) { Text("+", color = LampYellow) }
         }
 
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val storage = androidx.compose.runtime.remember { com.example.data.LocalGameStorage(context) }
+        var tapSound by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(storage.tapSound) }
+        SettingSwitch("Bunyi saat ditekan", tapSound) { tapSound = it; storage.tapSound = it }
         SettingSwitch("Efek api", fire, onFire)
         SettingSwitch("Getaran", vibrate, onVibrate)
         SettingSwitch("Kurangi kilatan", reduceFlashes, onReduceFlashes)

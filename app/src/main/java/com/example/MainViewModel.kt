@@ -909,7 +909,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             bestAbsDelta <= TimingWindows.GREAT * scale -> Judgement.GREAT
             else -> Judgement.GOOD
         }
-        sfx.playHit(judgement == Judgement.PERFECT)
+        if (storage.tapSound) sfx.playHit(judgement == Judgement.PERFECT)
         lastNoteHitWallMs = nowWall
         lastNoteHitLane = note.lane // lajur terakhir
         guideMatchedFlash = 1f
@@ -963,7 +963,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         combo = 0
         rockMeter = RockMeter.next(rockMeter, Judgement.MISS, emptyPress = true)
         if (rockMeter <= 0f && _failMode.value) songFailed = true
-        sfx.playMiss()
+        if (storage.tapSound) sfx.playMiss()
         judgementSeq++
         _hud.value = _hud.value.copy(
             combo = 0,
@@ -1011,7 +1011,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 missCount++
                 screenShake = if (_reduceFlashes.value) 0f else 0.9f
                 combo = 0
-                sfx.playMiss()
+                if (storage.tapSound) sfx.playMiss()
             }
         }
 

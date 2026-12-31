@@ -216,7 +216,7 @@ private fun sustainMs(pcm: FloatArray, timeMs: Long): Long {
     val first = level(0)
     if (first <= 0.01f) return 0L
     var count = 1
-    while (count < 20 && level(count) >= first * 0.65f) count++
+    while (count < 20 && level(count) >= first * 0.55f) count++
     return count * 100L
 }
 
@@ -293,12 +293,12 @@ private fun detectOnsets(pcm: FloatArray): List<Onset> {
     val out = mutableListOf<Onset>()
     for (f in 1 until frames - 1) {
         val v = flux[f]
-        if (v < 0.2f || v < flux[f - 1] || v < flux[f + 1] || level[f + 1] < silence) continue
+        if (v < 0.14f || v < flux[f - 1] || v < flux[f + 1] || level[f + 1] < silence) continue
         var sum = 0f
         val from = maxOf(0, f - around)
         val to = minOf(frames - 1, f + around)
         for (i in from..to) sum += flux[i]
-        if (v < sum / (to - from + 1) * 1.15f) continue
+        if (v < sum / (to - from + 1) * 1.08f) continue
         val time = f.toLong() * hop * 1000L / rate
         if (time >= 1500L && time <= endMs - 800L) out.add(Onset(time, v))
     }
@@ -312,7 +312,7 @@ internal fun buildTouchChart(
     difficulty: Difficulty,
 ): List<ChartNote> {
     // Bertingkat: setiap level adalah bagian dari level di atasnya
-    val expert = thinOnsets(detectOnsets(pcm), 95L)
+    val expert = thinOnsets(detectOnsets(pcm), 70L)
     val gila = thinOnsets(expert, 150L)
     val normal = thinOnsets(gila, 300L)
     val picked = when (difficulty) {
@@ -325,13 +325,20 @@ internal fun buildTouchChart(
 
     val strengths = picked.map { it.strength }.sorted()
     val chordShare = when (difficulty) {
-        Difficulty.EXPERT -> 0.22f
-        Difficulty.GILA -> 0.12f
+        Difficulty.EXPERT -> 0.32f
+        Difficulty.GILA -> 0.18f
         Difficulty.NORMAL -> 0.06f
         Difficulty.SANTAI -> 0f
     }
     val chordFloor = if (chordShare == 0f) Float.MAX_VALUE
     else strengths[((strengths.size - 1) * (1f - chordShare)).toInt()]
+    val sorted = { q: Float -> strengths[((strengths.size - 1) * q).toInt()] }
+    val holdFloor = sorted(0.45f)
+    val doubleFloor = sorted(0.70f)
+    val tripleFloor = sorted(0.90f)
+    val hard = difficulty == Difficulty.EXPERT || difficulty == Difficulty.GILA
+    var busyUntil = 0L
+    var lastHold = 0L
     val top = if (difficulty == Difficulty.SANTAI) 2 else 3
     val expertTimes = java.util.TreeSet(expert.map { it.timeMs })
 
@@ -365,7 +372,13 @@ internal fun buildTouchChart(
                 val fast = time - previous < 220L
                 previous = time
                 if (moves[n] != 0) direction = moves[n]
-                var next = lane + if (fast) direction else moves[n]
+                // Expert/Gila: nada datar jadi lompatan dua lajur, tidak diam di tempat
+                val jump = hard && !fast && moves[n] == 0
+                var next = lane + if (fast) direction else if (jump) direction * 2 else moves[n]
+                if (jump && next !in 0..top) {
+                    direction = -direction
+                    next = lane + direction * 2
+                }
                 // Rentetan cepat jadi tangga yang memantul di ujung
                 if (fast && next !in 0..top) {
                     direction = -direction
@@ -386,13 +399,34 @@ internal fun buildTouchChart(
             val onset = picked[i]
             val time = onset.timeMs
             lane = lanes[n]
-            // Tahan hanya kalau sesudahnya memang sepi, jadi tidak bercampur dengan solo
+            // Masih di dalam not panjang: jangan ditumpuk not lain
+            if (time < busyUntil) return@forEachIndexed
+            // Nada yang berdengung (jreng / nyiiing) jadi not tahan
             val gap = (expertTimes.higher(time) ?: (time + 3000L)) - time
-            val length = if (gap >= 550L) minOf(sustainMs(pcm, time), gap - 150L, 2500L) else 0L
+            val sustain = sustainMs(pcm, time)
+            val ringing = sustain >= 500L && onset.strength >= holdFloor && time - lastHold >= barMs * 4
+            val overdue = time - lastHold >= barMs * 8 && sustain >= 300L && onset.strength >= doubleFloor
+            val quiet = gap >= 550L && sustain >= 400L
+            val length = when {
+                ringing || overdue -> sustain.coerceIn(700L, 1800L)
+                quiet -> minOf(sustain, gap - 150L, 2500L)
+                else -> 0L
+            }
             val hold = length >= 400L
+            if (hold) {
+                busyUntil = time + length + 120L
+                lastHold = time
+            }
             val nextTime = picked.getOrNull(i + 1)?.timeMs ?: Long.MAX_VALUE
-            val chord = onset.strength >= chordFloor && time - lastTime >= 200L && nextTime - time >= 200L
-            val targets = if (chord) listOf(lane, if (lane + 2 <= top) lane + 2 else maxOf(0, lane - 2)) else listOf(lane)
+            val chord = if (hold) difficulty != Difficulty.SANTAI && onset.strength >= doubleFloor
+            else onset.strength >= chordFloor && minOf(time - lastTime, nextTime - time) >= (if (difficulty == Difficulty.EXPERT) 130L else 200L)
+            val second = if (lane + 2 <= top) lane + 2 else maxOf(0, lane - 2)
+            val triple = hold && difficulty == Difficulty.EXPERT && onset.strength >= tripleFloor
+            val targets = when {
+                triple -> listOf(lane, second, (0..top).first { it != lane && it != second })
+                chord -> listOf(lane, second)
+                else -> listOf(lane)
+            }
             for (target in targets.distinct()) {
                 val type = when {
                     hold -> NoteType.HOLD

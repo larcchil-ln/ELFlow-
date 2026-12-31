@@ -121,6 +121,14 @@ class LocalGameStorage(context: Context) {
         prefs.edit().putString("song_history", arr.toString()).apply()
     }
 
+    fun removeHistory(uri: String) {
+        val arr = JSONArray()
+        loadHistory().filter { it.second != uri }.forEach {
+            arr.put(JSONObject().put("t", it.first).put("u", it.second))
+        }
+        prefs.edit().putString("song_history", arr.toString()).apply()
+    }
+
     fun loadCalibration(): EyeCalibration {
         val raw = prefs.getString(KEY_CALIBRATION, null) ?: return EyeCalibration()
         return runCatching {

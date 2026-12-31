@@ -260,6 +260,7 @@ private fun ELFlowApp(viewModel: MainViewModel, onOpenGamepad: () -> Unit) {
                             history = viewModel.history.collectAsState().value,
                             onStartTutorial = viewModel::startTutorial,
                             reduceFlashes = reduceFlashes,
+                            onRemove = viewModel::removeFromHistory,
                         )
                     }
 

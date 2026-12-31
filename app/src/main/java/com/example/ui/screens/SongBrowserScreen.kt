@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.rounded.Delete
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -165,6 +166,7 @@ fun SongBrowserScreen(
     history: List<Pair<String, String>>,
     onStartTutorial: () -> Unit,
     reduceFlashes: Boolean,
+    onRemove: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -177,6 +179,7 @@ fun SongBrowserScreen(
     var scanning by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<SongRecord?>(null) }
+    var removing by remember { mutableStateOf<Track?>(null) }
 
     fun add(source: () -> List<Uri>) {
         scope.launch {
@@ -227,7 +230,7 @@ fun SongBrowserScreen(
                 GlossyIconButton(ELFlowIconType.BACK, "Kembali", onBack, testTag = "songs_back_button")
                 Text(
                     "PILIH LAGU", Modifier.weight(1f).wrapContentWidth(), color = WarmWhite,
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.headlineLarge, fontFamily = MetalManiaFontFamily,
                 )
                 IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Rounded.Search, "Cari", tint = WarmWhite) }
             }
@@ -282,6 +285,7 @@ fun SongBrowserScreen(
                                 prefs(context).edit().putStringSet("fav", favorites).apply()
                             },
                             onPlay = { pending = t.uri },
+                            onDelete = { removing = t },
                         )
                     }
                     items(shownRecords) { r -> RecordCard(r) { detail = r } }
@@ -316,6 +320,26 @@ fun SongBrowserScreen(
             },
             confirmButton = { TextButton(onClick = { pending = null }) { Text("Batal", color = SoftBlueGrey) } },
             dismissButton = { TextButton(onClick = { pending = null; onStartTutorial() }) { Text("Tutorial", color = LampYellow) } },
+        )
+    }
+
+    removing?.let { t ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            containerColor = ElevatedNavy,
+            title = { Text("Hapus dari daftar?", color = LampYellow, fontFamily = MetalManiaFontFamily) },
+            text = { Text("${t.title}\n\nFile di HP tidak ikut terhapus, rekor tetap tersimpan.", color = WarmWhite) },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = null
+                    tracks = tracks.filter { it.uri != t.uri }
+                    save(context, tracks)
+                    favorites = favorites - t.uri
+                    prefs(context).edit().putStringSet("fav", favorites).apply()
+                    onRemove(t.uri)
+                }) { Text("Hapus", color = Coral) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Batal", color = SoftBlueGrey) } },
         )
     }
 
@@ -375,7 +399,7 @@ private fun ToolButton(icon: ImageVector, label: String, active: Boolean, onClic
 }
 
 @Composable
-private fun TrackCard(t: Track, accent: Color, favorite: Boolean, onFavorite: () -> Unit, onPlay: () -> Unit) {
+private fun TrackCard(t: Track, accent: Color, favorite: Boolean, onFavorite: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     val cover by produceState(covers.get(t.uri), t.uri) { value = withContext(Dispatchers.IO) { loadCover(context, t.uri) } }
     val s = t.durationMs / 1000
@@ -394,6 +418,9 @@ private fun TrackCard(t: Track, accent: Color, favorite: Boolean, onFavorite: ()
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             IconButton(onClick = onFavorite) {
                 Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = Coral)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.Delete, "Hapus dari daftar", tint = SoftBlueGrey)
             }
             Icon(Icons.Rounded.PlayArrow, "Mainkan", Modifier.size(40.dp).clip(CircleShape).background(LampYellow).padding(6.dp), tint = DeepAbyss)
         }

@@ -244,3 +244,166 @@ private fun pitchAt(pcm: FloatArray, timeMs: Long): Float {
     }
     return if (total > 0.0) (weighted / total).toFloat() else 60f
 }
+
+// ---------- Chart mode sentuh: satu daftar pukulan asli, tingkat bawah hanya mengurangi ----------
+
+internal data class Onset(val timeMs: Long, val strength: Float)
+
+/** Buang pukulan yang terlalu rapat, yang paling kuat dipertahankan. */
+internal fun thinOnsets(source: List<Onset>, minGapMs: Long): List<Onset> {
+    val taken = java.util.TreeMap<Long, Onset>()
+    for (o in source.sortedByDescending { it.strength }) {
+        val before = taken.floorKey(o.timeMs)
+        val after = taken.ceilingKey(o.timeMs)
+        if (before != null && o.timeMs - before < minGapMs) continue
+        if (after != null && after - o.timeMs < minGapMs) continue
+        taken[o.timeMs] = o
+    }
+    return taken.values.toList()
+}
+
+private fun detectOnsets(pcm: FloatArray): List<Onset> {
+    val rate = AudioChartAnalyzer.TARGET_SAMPLE_RATE
+    val hop = 256
+    val frames = pcm.size / hop
+    if (frames < 4) return emptyList()
+    val bands = Array(3) { FloatArray(frames) }
+    var low = 0f
+    var mid = 0f
+    for (f in 0 until frames) {
+        for (i in f * hop until (f + 1) * hop) {
+            val x = pcm[i]
+            low += 0.045f * (x - low)
+            mid += 0.5f * (x - mid)
+            bands[0][f] += low * low
+            bands[1][f] += (mid - low) * (mid - low)
+            bands[2][f] += (x - mid) * (x - mid)
+        }
+        for (b in 0..2) bands[b][f] = kotlin.math.sqrt(bands[b][f] / hop)
+    }
+    val flux = FloatArray(frames)
+    val level = FloatArray(frames) { bands[0][it] + bands[1][it] + bands[2][it] }
+    for (b in 0..2) {
+        val mean = bands[b].average().toFloat().coerceAtLeast(1e-4f)
+        for (f in 2 until frames) flux[f] += (bands[b][f] - bands[b][f - 2]).coerceAtLeast(0f) / mean
+    }
+    val silence = level.average().toFloat() * 0.08f
+    val around = rate / hop / 2
+    val endMs = pcm.size * 1000L / rate
+    val out = mutableListOf<Onset>()
+    for (f in 1 until frames - 1) {
+        val v = flux[f]
+        if (v < 0.2f || v < flux[f - 1] || v < flux[f + 1] || level[f + 1] < silence) continue
+        var sum = 0f
+        val from = maxOf(0, f - around)
+        val to = minOf(frames - 1, f + around)
+        for (i in from..to) sum += flux[i]
+        if (v < sum / (to - from + 1) * 1.15f) continue
+        val time = f.toLong() * hop * 1000L / rate
+        if (time >= 1500L && time <= endMs - 800L) out.add(Onset(time, v))
+    }
+    return out
+}
+
+internal fun buildTouchChart(
+    pcm: FloatArray,
+    beatMs: Double,
+    beatOffsetMs: Long,
+    difficulty: Difficulty,
+): List<ChartNote> {
+    // Bertingkat: setiap level adalah bagian dari level di atasnya
+    val expert = thinOnsets(detectOnsets(pcm), 95L)
+    val gila = thinOnsets(expert, 150L)
+    val normal = thinOnsets(gila, 300L)
+    val picked = when (difficulty) {
+        Difficulty.EXPERT -> expert
+        Difficulty.GILA -> gila
+        Difficulty.NORMAL -> normal
+        Difficulty.SANTAI -> thinOnsets(normal, 600L)
+    }
+    if (picked.isEmpty()) return emptyList()
+
+    val strengths = picked.map { it.strength }.sorted()
+    val chordShare = when (difficulty) {
+        Difficulty.EXPERT -> 0.22f
+        Difficulty.GILA -> 0.12f
+        Difficulty.NORMAL -> 0.06f
+        Difficulty.SANTAI -> 0f
+    }
+    val chordFloor = if (chordShare == 0f) Float.MAX_VALUE
+    else strengths[((strengths.size - 1) * (1f - chordShare)).toInt()]
+    val top = if (difficulty == Difficulty.SANTAI) 2 else 3
+    val expertTimes = java.util.TreeSet(expert.map { it.timeMs })
+
+    val memory = HashMap<String, IntArray>()
+    val out = mutableListOf<ChartNote>()
+    var lane = 1
+    var direction = 1
+    var lastPitch = Float.NaN
+    var lastTime = -10_000L
+    var id = 1
+    val barMs = beatMs * 4
+    val bars = picked.indices.groupBy { floor((picked[it].timeMs - beatOffsetMs) / barMs).toInt() }
+
+    for ((bar, indices) in bars.toSortedMap()) {
+        val moves = indices.map { i ->
+            val pitch = pitchAt(pcm, picked[i].timeMs)
+            val diff = if (lastPitch.isNaN()) 0f else pitch - lastPitch
+            lastPitch = pitch
+            if (diff >= 1f) 1 else if (diff <= -1f) -1 else 0
+        }
+        val signature = indices.indices.joinToString(",") { n ->
+            val step = ((picked[indices[n]].timeMs - beatOffsetMs - bar * barMs) / (beatMs / 4)).roundToInt()
+            "$step:${moves[n]}"
+        }
+        // Bagian lagu yang berulang memakai pola lajur yang sama
+        val lanes = memory.getOrPut(signature) {
+            var previous = lastTime
+            var repeats = 0
+            IntArray(indices.size) { n ->
+                val time = picked[indices[n]].timeMs
+                val fast = time - previous < 220L
+                previous = time
+                if (moves[n] != 0) direction = moves[n]
+                var next = lane + if (fast) direction else moves[n]
+                // Rentetan cepat jadi tangga yang memantul di ujung
+                if (fast && next !in 0..top) {
+                    direction = -direction
+                    next = lane + direction
+                }
+                next = next.coerceIn(0, top)
+                repeats = if (next == lane) repeats + 1 else 0
+                if (repeats >= 2) {
+                    next = if (lane < top) lane + 1 else lane - 1
+                    repeats = 0
+                }
+                lane = next
+                next
+            }
+        }
+
+        indices.forEachIndexed { n, i ->
+            val onset = picked[i]
+            val time = onset.timeMs
+            lane = lanes[n]
+            // Tahan hanya kalau sesudahnya memang sepi, jadi tidak bercampur dengan solo
+            val gap = (expertTimes.higher(time) ?: (time + 3000L)) - time
+            val length = if (gap >= 550L) minOf(sustainMs(pcm, time), gap - 150L, 2500L) else 0L
+            val hold = length >= 400L
+            val nextTime = picked.getOrNull(i + 1)?.timeMs ?: Long.MAX_VALUE
+            val chord = onset.strength >= chordFloor && time - lastTime >= 200L && nextTime - time >= 200L
+            val targets = if (chord) listOf(lane, if (lane + 2 <= top) lane + 2 else maxOf(0, lane - 2)) else listOf(lane)
+            for (target in targets.distinct()) {
+                val type = when {
+                    hold -> NoteType.HOLD
+                    target == 0 -> NoteType.LEFT
+                    target == 3 -> NoteType.RIGHT
+                    else -> NoteType.BOTH
+                }
+                out.add(ChartNote(id++, time, if (hold) time + length else time, type, target))
+            }
+            lastTime = time
+        }
+    }
+    return out
+}

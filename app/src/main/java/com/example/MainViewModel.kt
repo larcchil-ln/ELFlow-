@@ -788,6 +788,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         (audioEngine.currentSongTimeMs() - (storage.totalOffsetMs * audioEngine.speed).toLong()).coerceAtLeast(0L)
 
     /** Multi-touch lane press handler (0=Gold/Left, 1=Red/Center/Both, 2=Tosca/Right). */
+    fun removeFromHistory(uri: String) {
+        storage.removeHistory(uri)
+        _history.value = storage.loadHistory()
+    }
+
     fun onLanePress(lane: Int, fromSlide: Boolean = false) {
         val lanes = _hud.value.lanes
         val idx = lane.coerceIn(0, lanes - 1)

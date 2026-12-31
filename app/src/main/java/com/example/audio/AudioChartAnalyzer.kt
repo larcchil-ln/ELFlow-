@@ -808,7 +808,9 @@ object AudioChartAnalyzer {
             beatOffsetMs = beatOffsetMs,
             difficulty = difficulty,
             isTutorial = false,
-            notes = if (isBlinkMode) notes else arrangeFourLanes(notes, pcm, beatMs, beatOffsetMs, difficulty),
+            notes = if (isBlinkMode) notes else buildTouchChart(pcm, beatMs, beatOffsetMs, difficulty)
+                // Audio tanpa hentakan jelas (mis. dengung) tetap memakai susunan lama
+                .takeIf { it.size >= 6 } ?: arrangeFourLanes(notes, pcm, beatMs, beatOffsetMs, difficulty),
             lanes = if (isBlinkMode) 3 else 4,
             bassEnvelope = computeBassEnvelope(pcm),
             lightningTimesMs = lightningList.toLongArray(),

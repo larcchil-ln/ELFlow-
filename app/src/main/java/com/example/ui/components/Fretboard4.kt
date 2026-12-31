@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -36,7 +37,7 @@ import kotlin.math.sin
 /** Lama not meluncur dari ujung atas sampai tombol. */
 private const val TRAVEL_MS = 1800f
 
-private val LaneColors = listOf(Color(0xFF25F055), Color(0xFFFF2D3F), Color(0xFFFFD21F), Color(0xFF1FA2FF))
+private val LaneColors = listOf(Color(0xFF25F055), Color(0xFFFF2D3F), Color(0xFF1FA2FF), Color(0xFFFF8A1F))
 
 /** Papan gitar 4 lajur bergaya arena: karbon, neon biru, not 3D, api dan percikan. */
 @Composable
@@ -85,11 +86,12 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             frame.longValue = ns
         }
     }
-    val flames = rememberFlames()
+    val allFlames = rememberFlames()
+    // Lajur: hijau, merah, biru, oranye
+    val flames = listOf(allFlames[0], allFlames[1], allFlames[3], allFlames[2])
     val res = androidx.compose.ui.platform.LocalContext.current.resources
-    val boardSkin = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.skin_board) }
-    val boardMatrix = remember { android.graphics.Matrix() }
-    val boardPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG) }
+    val baseSkin = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.skin_base).asImageBitmap() }
+    val boardSkin = remember { android.graphics.BitmapFactory.decodeResource(res, com.example.R.drawable.skin_board).asImageBitmap() }
     val pads = rememberSkins(com.example.R.drawable.skin_pad_0, com.example.R.drawable.skin_pad_1, com.example.R.drawable.skin_pad_2, com.example.R.drawable.skin_pad_3)
     val gems = rememberSkins(com.example.R.drawable.skin_note_0, com.example.R.drawable.skin_note_1, com.example.R.drawable.skin_note_2, com.example.R.drawable.skin_note_3)
     val metalFont = androidx.core.content.res.ResourcesCompat.getFont(
@@ -110,36 +112,30 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
 
         val w = size.width
         val h = size.height
-        val topY = h * 0.29f // berhenti di depan sound, band tidak tertutup
-        val hitY = h * 0.895f
         val cx = w / 2f
-        val topHalf = w * 0.16f
         val hitHalf = w * 0.42f
-
+        // Ukuran mengikuti gambar fretboard: lebar garis neon bawah 786 px, atas 212 px
+        val topHalf = hitHalf * 212f / 786f
+        val unit = hitHalf * 1.5f / 786f
+        val topY = h * 0.31f
+        val hitY = minOf(h * 0.86f, h - 300f * unit)
         fun half(p: Float) = topHalf + (hitHalf - topHalf) * p
         fun y(p: Float) = topY + (hitY - topY) * p
         fun x(lane: Float, p: Float) = cx - half(p) + half(p) * 2f * (lane / 4f)
         fun laneX(lane: Int, p: Float) = x(lane + 0.5f, p)
         fun pos(timeMs: Long) = (1f - (timeMs - song) / TRAVEL_MS).coerceIn(0f, 1.15f).pow(1.35f)
-        fun strip(a: Float, b: Float) = Path().apply {
-            moveTo(x(a, 0f), topY)
-            lineTo(x(b, 0f), topY)
-            lineTo(x(b, 1.3f), y(1.3f))
-            lineTo(x(a, 1.3f), y(1.3f))
-            close()
-        }
 
         val beatMs = 60_000f / hud.bpm.coerceAtLeast(60)
 
-        // Papan HD: batu retak, rel krom berduri, api ungu. Disesuaikan ke perspektif layar.
-        // Angka sumber = sudut isi papan pada gambar skin_board (1240x1800).
-        val sx = boardSkin.width / 1240f
-        val sy = boardSkin.height / 1800f
-        boardMatrix.setPolyToPoly(
-            floatArrayOf(447f * sx, 100f * sy, 793f * sx, 100f * sy, 1074f * sx, 1500f * sy, 166f * sx, 1500f * sy), 0,
-            floatArrayOf(x(0f, 0f), topY, x(4f, 0f), topY, x(4f, 1f), hitY, x(0f, 1f), hitY), 0, 4,
+        // Fretboard asli: badan papan diregangkan antara topY dan hitY, tengkorak di bawahnya tetap proporsional
+        val unitY = (hitY - topY) / 858f
+        fun board(image: androidx.compose.ui.graphics.ImageBitmap, top: Float, height: Float) = drawImage(
+            image,
+            dstOffset = androidx.compose.ui.unit.IntOffset((cx - 473f * unit).toInt(), top.toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize((941f * unit).toInt(), height.toInt() + 1),
         )
-        drawIntoCanvas { it.nativeCanvas.drawBitmap(boardSkin, boardMatrix, boardPaint) }
+        board(boardSkin, topY - 92f * unitY, 950f * unitY)
+        board(baseSkin, hitY, 322f * unit)
 
         // Fret logam bergerak mengikuti ketukan
         val first = ((song - hud.beatOffsetMs) / beatMs).toInt()
@@ -147,19 +143,12 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val p = pos(hud.beatOffsetMs + (n * beatMs).toLong())
             if (p <= 0f || p >= 1.15f) continue
             val strong = n % 4 == 0
-            drawLine(Color.White.copy(alpha = if (strong) 0.65f else 0.28f), Offset(x(0f, p), y(p)), Offset(x(4f, p), y(p)), (if (strong) 3f else 1.5f).dp.toPx() * (0.4f + p))
-        }
-        for (lane in 0 until 4) {
-            val from = Offset(laneX(lane, 0f), topY)
-            val to = Offset(laneX(lane, 1.25f), y(1.25f))
-            drawLine(LaneColors[lane].copy(alpha = 0.18f), from, to, 6.dp.toPx())
-            drawLine(Color(0xFFD9DDE8).copy(alpha = 0.75f), from, to, 1.6f.dp.toPx())
+            drawLine(Color.White.copy(alpha = if (strong) 0.45f else 0.18f), Offset(x(0f, p), y(p)), Offset(x(4f, p), y(p)), (if (strong) 3f else 1.5f).dp.toPx() * (0.4f + p))
         }
         // Saat star power rel menyala biru
         if (hud.overdriveActive) for (edge in listOf(0f, 4f)) {
             drawLine(Color(0x994FD8FF), Offset(x(edge, 0f), topY), Offset(x(edge, 1.3f), y(1.3f)), 14.dp.toPx())
         }
-        drawLine(Color.White, Offset(x(0f, 1f), hitY), Offset(x(4f, 1f), hitY), 3.dp.toPx())
 
         val radius = hitHalf / 4f * 0.8f
 
@@ -169,7 +158,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             val lit = p.coerceIn(0f, 1f)
             val c = Offset(laneX(lane, 1f), hitY + 6.dp.toPx() * p)
             if (lit > 0.05f) halo(c, radius * 1.9f, LaneColors[lane], 0.8f * lit)
-            sprite(pads[lane], c, radius * 2.5f * (1f - 0.06f * p))
+            val padWidth = hitHalf * 0.62f * (1f - 0.06f * p)
+            sprite(pads[lane], c.copy(y = c.y - padWidth * 0.066f), padWidth, 0.85f + 0.15f * lit)
             if (lit > 0.05f) halo(c, radius * 0.9f, LaneColors[lane], lit)
         }
 
@@ -209,8 +199,8 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
             if (head <= 0.01f || (!holding && song - n.timeMs > 90f)) continue
             val r = radius * (0.45f + 0.55f * head.coerceAtMost(1f))
             val c = Offset(laneX(lane, head), y(head))
-            halo(c, r * 1.7f, color, 0.45f)
-            sprite(gems[lane], c, r * 2.45f)
+            val noteWidth = half(head.coerceAtMost(1f)) * 0.65f
+            sprite(gems[lane], c.copy(y = c.y - noteWidth * 0.066f), noteWidth)
             if (n.starPhrase > 0) starMark(c.copy(y = c.y - r * 0.15f), r * 0.85f)
         }
 
@@ -229,12 +219,6 @@ fun Fretboard4(hud: GameplayHudState, modifier: Modifier = Modifier, songClock: 
                 drawOval(Color.White.copy(alpha = 1f - age), Offset(c.x - radius * grow, c.y - radius * 0.6f * grow), Size(radius * 2f * grow, radius * 1.2f * grow), style = Stroke(4.dp.toPx() * (1f - age)))
             }
         }
-
-        // Ujung atas papan memudar ke panggung
-        drawRect(
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), topY, topY + h * 0.13f),
-            blendMode = BlendMode.DstIn,
-        )
 
         // COMBO dan penilaian di atas papan
         val last = hud.latestJudgement

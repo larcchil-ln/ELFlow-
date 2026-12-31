@@ -304,10 +304,18 @@ fun GameplayScreen(
         // 1. Panggung konser (lebar penuh, menempel di atas)
         Box(Modifier.fillMaxSize().offset { IntOffset(shakeX, shakeY) }) {
             if (hud.lanes == 4) androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.skin_bg),
+                painter = androidx.compose.ui.res.painterResource(
+                    // Panggung berganti per lagu
+                    intArrayOf(
+                        com.example.R.drawable.skin_stage_0, com.example.R.drawable.skin_stage_1,
+                        com.example.R.drawable.skin_stage_2, com.example.R.drawable.skin_stage_3,
+                        com.example.R.drawable.skin_stage_4,
+                    )[((hud.durationMs / 1000L) % 5L).toInt()],
+                ),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                alignment = Alignment.TopCenter,
             ) else com.example.ui.components.LiveBandStage(
                 songTimeMs = hud.songTimeMs,
                 bpm = hud.bpm,
